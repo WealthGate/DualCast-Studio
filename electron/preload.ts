@@ -204,6 +204,11 @@ const api = {
     return () => ipcRenderer.removeListener(IpcChannels.projectionSignal, listener);
   },
   sendProgramFrame: (dataUrl: string) => ipcRenderer.send(IpcChannels.programFrame, dataUrl),
+  sendNetworkPicture: (dataUrl: string) => ipcRenderer.send(IpcChannels.networkPicture, dataUrl),
+  onNetworkPictureRequested: (callback: () => void) => {
+    ipcRenderer.on(IpcChannels.networkPictureRequested, callback);
+    return () => { ipcRenderer.removeListener(IpcChannels.networkPictureRequested, callback); };
+  },
   sendLowerThirdFrame: (dataUrl: string) => ipcRenderer.send(IpcChannels.lowerThirdFrame, dataUrl),
   sendMultiviewData: (payload: MultiviewPayload) => ipcRenderer.send(IpcChannels.multiviewData, payload),
   sendMultiviewAction: (action: MultiviewAction) => ipcRenderer.send(IpcChannels.multiviewAction, action),

@@ -41,7 +41,7 @@ if (!process.versions.electron) {
   app.setPath("userData", profile);
   app.commandLine.appendSwitch("use-fake-device-for-media-stream");
   app.commandLine.appendSwitch("use-fake-ui-for-media-stream");
-  if (process.argv.includes("--mixer-only")) app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
+  if (process.argv.includes("--mixer-only") || process.argv.includes("--file-sync-only")) app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
   app.whenReady().then(async () => {
     const window = new BrowserWindow({ show: false, width: 1400, height: 900, webPreferences: { backgroundThrottling: false, contextIsolation: true, preload:path.join(root,"tmp/output-test-preload.js") } });
     window.webContents.on("console-message", event => { if (event.level === "error") console.error(event.message); });
@@ -49,6 +49,10 @@ if (!process.versions.electron) {
       await window.loadURL("http://127.0.0.1:5174");
       window.showInactive();
       let result = {};
+      if (process.argv.includes("--file-sync-only")) {
+        console.log(JSON.stringify(await require("./verify-file-sync.cjs")(window, root)));
+        app.exit(0); return;
+      }
       if (process.argv.includes("--studio-usability-only")) {
         console.log(JSON.stringify(await require("./verify-studio-usability.cjs")(window)));
         app.exit(0); return;

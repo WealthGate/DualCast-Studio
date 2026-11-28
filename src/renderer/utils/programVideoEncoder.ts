@@ -33,7 +33,9 @@ export const createProgramVideoEncoder = async (source: HTMLCanvasElement, fps: 
       if(!active || encoder.state!=="configured" || !due(now) || encoder.encodeQueueSize>=2)return;
       const needsScaling = source.width !== size.width || source.height !== size.height;
       if (needsScaling) context.drawImage(source, 0, 0, size.width, size.height);
-      const frame=new VideoFrame(needsScaling ? canvas : source,{timestamp:Math.round(now*1000)});
+      // Projection windows have separate performance time origins. Use the shared
+      // wall-clock origin so they can measure capture-to-presentation latency.
+      const frame=new VideoFrame(needsScaling ? canvas : source,{timestamp:Math.round((performance.timeOrigin + now)*1000)});
       const keyFrame=forceKey || now-lastKey>=500;
       if(keyFrame){lastKey=now;forceKey=false;}
       try{encoder.encode(frame,{keyFrame});}finally{frame.close();}

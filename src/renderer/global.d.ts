@@ -138,6 +138,8 @@ declare global {
       sendProjectionSignal: (signal: ProjectionSignal) => void;
       onProjectionSignal: (handler: (signal: ProjectionSignal) => void) => () => void;
       sendProgramFrame: (dataUrl: string) => void;
+      sendNetworkPicture: (dataUrl: string) => void;
+      onNetworkPictureRequested: (callback: () => void) => () => void;
       sendLowerThirdFrame: (dataUrl: string) => void;
       sendMultiviewData: (payload: MultiviewPayload) => void;
       sendMultiviewAction: (action: MultiviewAction) => void;

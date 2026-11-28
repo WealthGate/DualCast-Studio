@@ -33,7 +33,7 @@ export const routeProjectionSignal = (sender: Electron.WebContents, signal: Proj
   } else if (sender === videoProducer) {
     const target = outputs.find(window => window.webContents.id === signal.peerId);
     if (target && mirrorsProgram(target) && ["offer", "candidate"].includes(signal.type)) sendToWindow(target, IpcChannels.projectionSignal, signal);
-  } else if (output && (signal.type === "closed" || mirrorsProgram(output)) && videoProducer && !videoProducer.isDestroyed() && ["ready", "answer", "candidate", "closed", "fallback"].includes(signal.type)) {
+  } else if (output && (signal.type === "closed" || mirrorsProgram(output)) && videoProducer && !videoProducer.isDestroyed() && ["ready", "answer", "candidate", "closed", "fallback", "display-latency"].includes(signal.type)) {
     safeSend(videoProducer, IpcChannels.projectionSignal, { ...signal, peerId: sender.id });
   }
 };

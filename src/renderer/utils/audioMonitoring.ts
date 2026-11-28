@@ -5,7 +5,7 @@ export const resolveProgramMonitorGain = (enabled: boolean, gain: number) =>
 
 export const createProgramAudioMonitor = (
   audioContext: AudioContext,
-  masterGain: GainNode,
+  masterGain: AudioNode,
   enabled: boolean,
   gain: number
 ) => {

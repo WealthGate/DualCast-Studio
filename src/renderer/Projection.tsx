@@ -89,6 +89,9 @@ const Projection: React.FC<ProjectionProps> = ({ mode = "program" }) => {
   useEffect(()=>{
     if(mode!=="program"||independent)return;
     let retained: VideoFrame | null = null;
+    let reportAt = 0;
+    let latencySum = 0;
+    let samples = 0;
     const decoder=createVideoFrameDecoder(frame=>{
       // Keep one reference to the decoded surface for resize and blackout redraws.
       // The decoder releases its own reference after this callback returns.
@@ -99,7 +102,15 @@ const Projection: React.FC<ProjectionProps> = ({ mode = "program" }) => {
       encodedAtRef.current = performance.now();
       setVideoReady(false);
       drawFrameRef.current();
-    },()=>{encodedAtRef.current=-Infinity;window.dualcast.sendProjectionSignal({type:"fallback"});});
+      const now = performance.now();
+      const latency = performance.timeOrigin + now - frame.timestamp / 1000;
+      if (latency >= 0 && latency <= 250) { latencySum += latency; samples++; }
+      if (now >= reportAt && samples) {
+        window.dualcast.sendProjectionSignal({ type: "display-latency", latencyMs: latencySum / samples });
+        reportAt = now + 1000; latencySum = 0; samples = 0;
+      }
+    },()=>{encodedAtRef.current=-Infinity;window.dualcast.sendProjectionSignal({type:"fallback"});},
+    () => window.dualcast.sendProjectionSignal({ type: "ready" }));
     const off=window.dualcast.onProgramVideoFrame(frame=>decoder.decode(frame));
     return()=>{off();decoder.stop();encodedAtRef.current=-Infinity;if(latestFrameRef.current===retained)latestFrameRef.current=null;retained?.close();};
   },[mode,independent]);

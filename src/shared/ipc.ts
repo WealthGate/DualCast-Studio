@@ -72,6 +72,8 @@ export const IpcChannels = {
   startNetworkOutput: "dualcast:start-network-output",
   stopNetworkOutput: "dualcast:stop-network-output",
   getNetworkOutputStatus: "dualcast:get-network-output-status",
+  networkPictureRequested: "dualcast:network-picture-requested",
+  networkPicture: "dualcast:network-picture",
   remoteOperatorAction: "dualcast:remote-operator-action",
   remoteControlState: "dualcast:remote-control-state",
   remoteCommand: "dualcast:remote-command",

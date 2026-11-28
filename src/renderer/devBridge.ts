@@ -113,6 +113,8 @@ export const installDevelopmentBridge = () => {
     onStreamStatus: () => noopUnsubscribe,
     updateProgramState: () => undefined,
     sendProgramFrame: () => undefined,
+    sendNetworkPicture: () => undefined,
+    onNetworkPictureRequested: () => () => undefined,
     sendProjectionSignal: () => undefined,
     onProjectionSignal: () => noopUnsubscribe,
     sendLowerThirdFrame: () => undefined,

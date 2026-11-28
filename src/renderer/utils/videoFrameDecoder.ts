@@ -1,6 +1,6 @@
 import type { NativeCaptureFrame } from "../../shared/types";
 
-export const createVideoFrameDecoder = (draw: (frame: VideoFrame) => void, fail: (error: Error) => void) => {
+export const createVideoFrameDecoder = (draw: (frame: VideoFrame) => void, fail: (error: Error) => void, requestKeyFrame?: () => void) => {
   let decoder: VideoDecoder | null = null;
   let codec = "", needsKey = true, stopped = false;
   let pendingFrames = 0;
@@ -21,7 +21,10 @@ export const createVideoFrameDecoder = (draw: (frame: VideoFrame) => void, fail:
     decode: (packet: NativeCaptureFrame) => {
       if (stopped || !packet.data || !packet.codec) return;
       try {
-        if (decoder && decoder.decodeQueueSize > 4) reset();
+        if (decoder && decoder.decodeQueueSize > 4) {
+          reset();
+          if (!packet.keyFrame) requestKeyFrame?.();
+        }
         if (needsKey && !packet.keyFrame) return;
         if (!decoder || codec !== packet.codec) {
           reset(); if (!packet.keyFrame) return;

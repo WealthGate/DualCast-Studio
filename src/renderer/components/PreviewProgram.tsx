@@ -650,6 +650,32 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   }, [setProgramAudioStream]);
 
   const audioProgram = isFrozen || isCutToBlack ? requestedProgram : onAir ?? requestedProgram;
+  const monitorFilePicture = isProjecting && hasMirroredScreens && projectionVideoConnected &&
+    isProgramAudioMonitoring && !isCutToBlack && !isFrozen && settings.audioMode === "system" &&
+    audioProgram.scene?.sourceIds.some(id => {
+      const source = audioProgram.sources[id];
+      return source?.type === "video" && source.enabled && source.audioEnabled && !source.media?.paused;
+    });
+  useEffect(() => {
+    if (!monitorFilePicture) return;
+    const samples = new Map<number, { at: number; latency: number }>();
+    const apply = () => {
+      const now = performance.now();
+      for (const [id, sample] of samples) if (now - sample.at > 2500) samples.delete(id);
+      // The first visible mirror is the earliest picture the audience can see.
+      const latencies = Array.from(samples.values(), sample => sample.latency);
+      programAudioBusRef.current?.setMonitorPictureLatency(latencies.length ? Math.min(...latencies) : 0);
+    };
+    const off = window.dualcast.onProjectionSignal(signal => {
+      if (signal.peerId === undefined) return;
+      if (signal.type === "closed") samples.delete(signal.peerId);
+      if (signal.type === "display-latency" && Number.isFinite(signal.latencyMs)) {
+        samples.set(signal.peerId, { at: performance.now(), latency: signal.latencyMs! });
+      }
+    });
+    const timer = window.setInterval(apply, 500);
+    return () => { off(); window.clearInterval(timer); programAudioBusRef.current?.setMonitorPictureLatency(0); };
+  }, [monitorFilePicture]);
   useEffect(() => {
     const bus = programAudioBusRef.current;
     if (!bus) return;
@@ -1216,7 +1242,12 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     const source = sourceMap[id], media = sourceMediaRef.current.get(id);
     if (!source?.enabled) return [];
     if (media?.canvas) return [media.canvas, nativeCaptureVersion(media.canvas)];
-    if (media?.videoEl) return [media.videoEl, media.videoEl.readyState, media.videoEl.getVideoPlaybackQuality?.().totalVideoFrames ?? media.videoEl.currentTime];
+    if (media?.videoEl) {
+      const video = media.videoEl;
+      // File playback follows the media clock. Decoded-frame counters can advance
+      // in batches independently of the frame the element is presenting.
+      return [video, video.readyState, source.type === "video" ? video.currentTime : video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.currentTime];
+    }
     if (media?.imageEl) return [media.imageEl, media.imageEl.complete];
     return [browserFramesRef.current.get(id)];
   });
@@ -1327,12 +1358,20 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       return;
     }
 
-    const encoder = createFrameEncoder((frame) => window.dualcast.sendProgramFrame(frame));
+    let networkDemandUntil = -Infinity;
+    const unsubscribe = settings.networkOutput.enabled && window.dualcast.onNetworkPictureRequested
+      ? window.dualcast.onNetworkPictureRequested(() => { networkDemandUntil = performance.now() + 2500; })
+      : undefined;
+    const encoder = createFrameEncoder(frame => {
+      if (mirror) window.dualcast.sendProgramFrame(frame);
+      else window.dualcast.sendNetworkPicture(frame);
+    });
     const highRate = settings.frameRate > 30;
     const shouldSend = createFrameCadence(isFrozen && !isCutToBlack ? 1 : Math.min(mirror ? 30 : highRate ? 10 : 15, settings.frameRate));
     const deliveryCanvas = document.createElement("canvas");
     const deliveryContext = deliveryCanvas.getContext("2d", { alpha: false });
     publishProgramFrameRef.current = (canvas, now) => {
+      if (!mirror && now > networkDemandUntil) return;
       if (!shouldSend(now) || encoder.isBusy()) return;
       const size = fitToBounds(canvas.width, canvas.height, mirror ? 1920 : highRate ? 640 : 1280, mirror ? 1080 : highRate ? 360 : 720);
       if (!deliveryContext) return;
@@ -1342,6 +1381,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     };
 
     return () => {
+      unsubscribe?.();
       publishProgramFrameRef.current = () => undefined;
       encoder.stop();
     };

@@ -12,6 +12,7 @@ const state: RemoteControlState = {
   masterGain: 1, slides: [], activeSlideId: null, programSlideId: null, scriptureSource: "online", tickers: []
 };
 let server: http.Server, base: string;
+const pictureRequest = vi.fn();
 const publisher = vi.fn(async () => ({ ok: true, message: "Applied in studio" }));
 const post = (route: string, body: unknown, cookie = "", extras: Record<string, string> = {}) => fetch(base + route, {
   method: "POST", headers: { "Content-Type": "application/json", "X-OpenChurch-Remote": "1", Cookie: cookie, ...extras }, body: JSON.stringify(body)
@@ -23,7 +24,8 @@ const login = async (extras: Record<string, string> = {}) => {
 };
 beforeEach(async () => {
   publisher.mockClear(); setRemoteCommandPublisher(publisher); updateRemoteControlState(state);
-  server = createNetworkOutputServer({ operatorPin: "58319427", remoteUrl: "https://studio.example.ts.net", assetDirectory: path.resolve("assets/mobile") });
+  pictureRequest.mockClear();
+  server = createNetworkOutputServer({ operatorPin: "58319427", remoteUrl: "https://studio.example.ts.net", assetDirectory: path.resolve("assets/mobile"), onPictureRequest: pictureRequest });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -33,6 +35,14 @@ afterEach(async () => {
 });
 
 describe("mobile hub HTTP boundary", () => {
+  it("requests image encoding only for viewers and shares demand between concurrent viewers", async () => {
+    await fetch(base + "/program");
+    await fetch(base + "/api/frame");
+    expect(pictureRequest).not.toHaveBeenCalled();
+    const cookie = await login();
+    await Promise.all([fetch(base + "/program.jpg"), fetch(base + "/api/frame", { headers: { Cookie: cookie } })]);
+    expect(pictureRequest).toHaveBeenCalledTimes(1);
+  });
   it("serves the installable shell, real icons and network-only service worker", async () => {
     const shell = await fetch(base + "/operator?pin=legacy");
     expect(shell.status).toBe(200); expect(shell.headers.get("content-security-policy")).toContain("script-src 'self'");

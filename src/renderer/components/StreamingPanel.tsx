@@ -583,6 +583,10 @@ const StreamingPanel: React.FC<StreamingPanelProps> = ({ streamer, onOpenMixer, 
           <option value={50}>50 fps</option>
           <option value={60}>60 fps</option>
         </select>
+        {settings.streamFps !== settings.frameRate && <button type="button" className="btn btn-outline"
+          disabled={isActive} onClick={() => void handleFpsChange(settings.frameRate)}>
+          Match Program · {settings.frameRate} fps
+        </button>}
       </div>
       <div className="field">
         <label htmlFor="audioBitrate">Audio Bitrate</label>

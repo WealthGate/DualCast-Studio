@@ -301,7 +301,12 @@ export const registerIpcHandlers = () => {
     clearStreamKey(payload?.destinationId)
   );
 
-  ipcMain.handle(IpcChannels.startNetworkOutput, async (_event, payload) => startNetworkOutput(payload));
+  ipcMain.handle(IpcChannels.startNetworkOutput, async (_event, payload) => startNetworkOutput(payload, () => {
+    BrowserWindow.getAllWindows().forEach(window => sendToWindow(window, IpcChannels.networkPictureRequested));
+  }));
+  ipcMain.on(IpcChannels.networkPicture, (_event, dataUrl: string) => {
+    if (typeof dataUrl === "string") updateNetworkProgramFrame(dataUrl);
+  });
   ipcMain.handle(IpcChannels.stopNetworkOutput, async () => stopNetworkOutput());
   ipcMain.handle(IpcChannels.getNetworkOutputStatus, async () => getNetworkOutputStatus());
   ipcMain.handle(IpcChannels.exportClip, async (_event, payload: ExportClipPayload) => exportClip(payload));

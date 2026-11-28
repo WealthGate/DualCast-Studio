@@ -66,7 +66,9 @@ export const createProgramAudioBus = () => {
   const output = createStereoProgramOutput(context, masterGain);
   let pluginNode: AudioNode | null = null;
   output.connect(destination);
-  const monitor = createProgramAudioMonitor(context, output, false, 0);
+  const monitorDelay = context.createDelay(0.25);
+  output.connect(monitorDelay);
+  const monitor = createProgramAudioMonitor(context, monitorDelay, false, 0);
   const masterMeter = createMeter(context, output, 2);
   const mediaNodes = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
   const inputs = new Map<ProgramAudioSource["stream"], { source: AudioNode; splitter?: ChannelSplitterNode; users: number }>();
@@ -109,6 +111,11 @@ export const createProgramAudioBus = () => {
   resume();
   return {
     context, destination, masterGain, output, monitor, equalizer, pluginInput,
+    setMonitorPictureLatency: (milliseconds: number) => {
+      const audioLatency = (context.baseLatency || 0) + (context.outputLatency || 0);
+      const seconds = Math.max(0, Math.min(0.25, milliseconds / 1000 - audioLatency));
+      monitorDelay.delayTime.setTargetAtTime(seconds, context.currentTime, 0.25);
+    },
     setMasterGain: (value: number) => setGain(masterGain, value, context.currentTime),
     setPluginReplacement: (replace: boolean) => { sourceFallback.gain.value = replace ? 0 : 1; },
     setPluginNode: (node: AudioNode | null) => {

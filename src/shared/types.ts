@@ -474,7 +474,8 @@ export type ProgramState = {
 };
 
 export type ProjectionSignal = {
-  type: "register" | "ready" | "offer" | "answer" | "candidate" | "closed" | "fallback";
+  type: "register" | "ready" | "offer" | "answer" | "candidate" | "closed" | "fallback" | "display-latency";
+  latencyMs?: number;
   peerId?: number;
   description?: RTCSessionDescriptionInit;
   candidate?: RTCIceCandidateInit;

@@ -17,11 +17,13 @@ describe("bounded encoded frame decoding", () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
   const packet = (keyFrame = false): NativeCaptureFrame => ({ id: "test", dataUrl: null, data: new Uint8Array([1]), codec: "avc1.42002a", keyFrame, timestamp: 100 });
   it("waits for a keyframe and discards dependent frames after a congested decoder resets", () => {
-    const decoder = createVideoFrameDecoder(vi.fn(), vi.fn());
+    const request = vi.fn();
+    const decoder = createVideoFrameDecoder(vi.fn(), vi.fn(), request);
     decoder.decode(packet()); expect(instances).toHaveLength(0);
     decoder.decode(packet(true)); expect(instances[0].decode).toHaveBeenCalledOnce();
     instances[0].decodeQueueSize = 5;
     decoder.decode(packet()); expect(instances[0].close).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledOnce();
     expect(instances).toHaveLength(1);
     decoder.decode(packet(true)); expect(instances).toHaveLength(2);
     decoder.stop(); expect(instances[1].close).toHaveBeenCalledOnce();

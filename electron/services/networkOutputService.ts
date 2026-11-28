@@ -53,11 +53,18 @@ const readJsonBody = (request: http.IncomingMessage) => new Promise<Record<strin
   request.on("error", () => done(null));
   request.on("aborted", () => done(null));
 });
-type HubOptions = { operatorPin: string; remoteUrl?: string; assetDirectory?: string };
+type HubOptions = { operatorPin: string; remoteUrl?: string; assetDirectory?: string; onPictureRequest?: () => void };
 type Session = { expiresAt: number; commands: Map<string, { fingerprint: string; result: Promise<RemoteCommandResult> }>; browsing: Map<string, Promise<RemoteCommandResult>> };
 
 // Tests exercise real HTTP and cookies without launching Electron.
 export const createNetworkOutputServer = (options: HubOptions) => {
+  let lastPictureRequest = -Infinity;
+  const requestPicture = () => {
+    const now = performance.now();
+    if (now - lastPictureRequest < 750) return;
+    lastPictureRequest = now;
+    options.onPictureRequest?.();
+  };
   const externalOrigin = normalizeRemoteUrl(options.remoteUrl);
   const assets = options.assetDirectory ?? path.resolve(__dirname, "../assets/mobile");
   const sessions = new Map<string, Session>();
@@ -99,7 +106,8 @@ export const createNetworkOutputServer = (options: HubOptions) => {
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); response.end(programPage); return;
       }
       if (url.pathname === "/program.jpg" && request.method === "GET") {
-        if (!latestFrame) { response.writeHead(204); response.end(); return; }
+        requestPicture();
+        if (!latestFrame || Date.now() - frameUpdatedAt > 5000) { response.writeHead(204); response.end(); return; }
         response.writeHead(200, { "Content-Type": latestFrameMime, "Content-Length": latestFrame.length }); response.end(latestFrame); return;
       }
       if (routes[url.pathname] && request.method === "GET") {
@@ -149,6 +157,7 @@ export const createNetworkOutputServer = (options: HubOptions) => {
           return;
         }
         if (url.pathname === "/api/frame" && request.method === "GET") {
+          requestPicture();
           if (!online() || !latestFrame || Date.now() - frameUpdatedAt > 5000) { response.writeHead(204); response.end(); return; }
           response.writeHead(200, { "Content-Type": latestFrameMime, "Content-Length": latestFrame.length }); response.end(latestFrame); return;
         }
@@ -196,7 +205,7 @@ export const updateNetworkProgramFrame = (dataUrl: string) => {
   const match = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,(.+)$/);
   if (match) { latestFrameMime = match[1] === "image/jpg" ? "image/jpeg" : match[1]; latestFrame = Buffer.from(match[2], "base64"); frameUpdatedAt = Date.now(); }
 };
-export const startNetworkOutput = async (payload?: { port?: number; operatorPin?: string; remoteUrl?: string }) => {
+export const startNetworkOutput = async (payload?: { port?: number; operatorPin?: string; remoteUrl?: string }, onPictureRequest?: () => void) => {
   const requestedPort = Math.round(Math.max(1024, Math.min(65535, Number(payload?.port) || 8787)));
   const requestedPin = String(payload?.operatorPin ?? "");
   if (!/^\d{6,16}$/.test(requestedPin)) throw new Error("Set an operator PIN of 6–16 digits before starting Mobile Control.");
@@ -204,7 +213,7 @@ export const startNetworkOutput = async (payload?: { port?: number; operatorPin?
   if (payload?.remoteUrl?.trim() && !requestedRemoteUrl) throw new Error("Enter an HTTPS remote address without a path, query, or password.");
   if (server && currentPort === requestedPort && operatorPin === requestedPin && remoteUrl === requestedRemoteUrl) return getStatus();
   await stopNetworkOutput(); currentPort = requestedPort; operatorPin = requestedPin; remoteUrl = requestedRemoteUrl;
-  const candidate = createNetworkOutputServer({ operatorPin, remoteUrl });
+  const candidate = createNetworkOutputServer({ operatorPin, remoteUrl, onPictureRequest });
   await new Promise<void>((resolve, reject) => {
     const handleError = (error: Error) => reject(error); candidate.once("error", handleError);
     candidate.listen(currentPort, "0.0.0.0", () => { candidate.off("error", handleError); resolve(); });
