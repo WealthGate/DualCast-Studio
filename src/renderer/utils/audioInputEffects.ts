@@ -5,12 +5,12 @@ const fadeSeconds = 0.02;
 // operator's fader and leave headroom for the two summed Choir taps.
 const presetTrim: Record<AudioInputPreset, number> = { clean: 1, radio: 0.51, vocal: 0.65, choir: 0.68, drums: 0.75, piano: 0.83, strings: 0.84 };
 const profiles = {
-  radio:   { cutoff: 75, toneHz: 165, toneDb: 2.5, presenceHz: 2650, presenceDb: 3, threshold: -22, ratio: 3.5, attack: 0.004, release: 0.12 },
-  vocal:   { cutoff: 85, toneHz: 300, toneDb: -2.5, presenceHz: 3200, presenceDb: 2.5, threshold: -19, ratio: 3, attack: 0.009, release: 0.13 },
-  choir:   { cutoff: 70, toneHz: 320, toneDb: -2, presenceHz: 2800, presenceDb: 1.5, threshold: -17, ratio: 2, attack: 0.018, release: 0.20 },
-  drums:   { cutoff: 30, toneHz: 245, toneDb: -2.5, presenceHz: 3700, presenceDb: 2, threshold: -16, ratio: 2.5, attack: 0.024, release: 0.085 },
-  piano:   { cutoff: 35, toneHz: 230, toneDb: -1.5, presenceHz: 2500, presenceDb: 1, threshold: -14, ratio: 1.6, attack: 0.025, release: 0.16 },
-  strings: { cutoff: 50, toneHz: 335, toneDb: -2, presenceHz: 2900, presenceDb: -1.5, threshold: -16, ratio: 1.7, attack: 0.024, release: 0.22 }
+  radio:   { cutoff: 75, toneHz: 165, toneDb: 3, presenceHz: 2650, presenceDb: 4, threshold: -22, ratio: 3.5, attack: 0.004, release: 0.12 },
+  vocal:   { cutoff: 85, toneHz: 300, toneDb: -3.5, presenceHz: 3200, presenceDb: 3.8, threshold: -21, ratio: 3, attack: 0.009, release: 0.13 },
+  choir:   { cutoff: 70, toneHz: 320, toneDb: -3, presenceHz: 2800, presenceDb: 2.2, threshold: -19, ratio: 2.2, attack: 0.018, release: 0.20 },
+  drums:   { cutoff: 30, toneHz: 245, toneDb: -4, presenceHz: 3700, presenceDb: 3.5, threshold: -21, ratio: 3, attack: 0.024, release: 0.085 },
+  piano:   { cutoff: 35, toneHz: 230, toneDb: -3, presenceHz: 2500, presenceDb: 2.6, threshold: -17, ratio: 1.7, attack: 0.025, release: 0.16 },
+  strings: { cutoff: 50, toneHz: 335, toneDb: -3, presenceHz: 2900, presenceDb: -3.6, threshold: -18, ratio: 1.8, attack: 0.024, release: 0.22 }
 };
 
 export const createAudioInputEffect = (context: BaseAudioContext, initialPreset: AudioInputPreset) => {
@@ -75,7 +75,7 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
           oscillators.push(drift);
 
           const wet = context.createGain();
-          wet.gain.value = 0.15;
+          wet.gain.value = 0.22;
           const pan = context.createStereoPanner();
           pan.pan.value = voice.pan;
           compressor.connect(delay).connect(wet).connect(pan).connect(level);

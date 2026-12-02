@@ -19,23 +19,28 @@ export const createProgramDynamics = (context: AudioContext, input: AudioNode) =
     const tone = context.createBiquadFilter();
     tone.type = "highshelf";
     tone.frequency.value = 4500;
-    tone.gain.value = mastering ? 1 : 0;
+    tone.gain.value = mastering ? 2.6 : 0;
+    const lowMid = context.createBiquadFilter();
+    lowMid.type = "peaking";
+    lowMid.frequency.value = 320;
+    lowMid.Q.value = 0.8;
+    lowMid.gain.value = mastering ? -2.2 : 0;
     const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = mastering ? -20 : -15;
+    compressor.threshold.value = mastering ? -23 : -24;
     compressor.knee.value = 12;
-    compressor.ratio.value = mastering ? 2.6 : 1.8;
+    compressor.ratio.value = mastering ? 3 : 2.6;
     compressor.attack.value = mastering ? 0.009 : 0.022;
     compressor.release.value = mastering ? 0.17 : 0.24;
     const trim = context.createGain();
     trim.gain.value = mastering ? 0.82 : 0.78;
     const peakControl = context.createWaveShaper();
     peakControl.curve = peakCurve;
-    input.connect(tone).connect(compressor).connect(trim);
+    input.connect(lowMid).connect(tone).connect(compressor).connect(trim);
     if (mastering) trim.connect(peakControl).connect(output);
     else trim.connect(output);
     return { stop: () => {
-      input.disconnect(tone);
-      for (const node of [tone, compressor, trim, peakControl]) node.disconnect();
+      input.disconnect(lowMid);
+      for (const node of [lowMid, tone, compressor, trim, peakControl]) node.disconnect();
     } };
   }
 

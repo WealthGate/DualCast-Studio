@@ -66,7 +66,7 @@ if (!process.versions.electron) {
           source.buffer = context.createBuffer(1,rate,rate);
           const data = source.buffer.getChannelData(0);
           for(let i=0;i<rate;i++) {
-            data[i] = [35,165,280,2650,3300].reduce((sum,f) => sum + 0.015*Math.sin(2*Math.PI*f*i/rate), 0);
+            data[i] = [35,165,245,280,2500,2650,2900,3300,3700].reduce((sum,f) => sum + 0.01*Math.sin(2*Math.PI*f*i/rate), 0);
           }
           const effect = createAudioInputEffect(context,preset);
           source.connect(effect.input);effect.output.connect(context.destination);source.start();
@@ -78,9 +78,15 @@ if (!process.versions.electron) {
         const radio = await renderPreset('radio');
         const vocal = await renderPreset('vocal');
         const choir = await renderPreset('choir');
-        for (const preset of ['drums','piano','strings']) {
-          const samples=(await renderPreset(preset)).getChannelData(0);
+        const instrumentContrastDb = {};
+        for (const [preset, lower, higher] of [['drums',245,3700],['piano',245,2500],['strings',2900,2500]]) {
+          const rendered=await renderPreset(preset), samples=rendered.getChannelData(0);
           assert(samples.every(Number.isFinite) && samples.some(sample=>Math.abs(sample)>0.01), preset+' lost audio');
+          const ratio = buffer => amplitude(buffer,higher)/amplitude(buffer,lower);
+          const contrast = 20*Math.log10(ratio(rendered)/ratio(clean));
+          instrumentContrastDb[preset] = contrast;
+          if (preset !== 'strings') assert(contrast>4,preset+' contrast was too subtle: '+contrast);
+          else assert(20*Math.log10(amplitude(rendered,2900)/amplitude(clean,2900)) < -2,'Strings did not tame upper mids');
         }
         const change = (buffer,f) => 20*Math.log10(amplitude(buffer,f)/amplitude(clean,f));
         const width = buffer => {
