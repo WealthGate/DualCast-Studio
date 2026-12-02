@@ -27,7 +27,7 @@ import { normalizeStudioState } from "../../src/shared/settings";
 import { normalizeServiceSchedules } from "../../src/shared/serviceSchedules";
 import { normalizeVideoResolution } from "../../src/shared/recording";
 import {
-  defaultProgramEqualizer, normalizeProgramEqualizer,
+  defaultProgramEqualizer, normalizeProgramEqualizer, normalizeProgramDynamics,
   normalizeAudioInputChannel, normalizeAudioInputLines, normalizeAudioInputPreset
 } from "../../src/shared/programAudio";
 
@@ -132,6 +132,7 @@ const createStore = () => {
       microphonePreset: "clean",
       audioInputLines: [],
       audioEqualizer: defaultProgramEqualizer,
+      audioDynamics: "off",
       lastDisplayId: null,
       streamRtmpUrl: "",
       streamPreset: "medium",
@@ -174,6 +175,7 @@ const createStore = () => {
       microphonePreset: { type: "string" },
       audioInputLines: { type: "array" },
       audioEqualizer: { type: "object" },
+      audioDynamics: { type: "string" },
       lastDisplayId: { type: ["string", "null"] },
       streamRtmpUrl: { type: "string" },
       streamPreset: { type: "string" },
@@ -344,6 +346,7 @@ export const getSettings = (): Settings => {
     microphonePreset: normalizeAudioInputPreset(stored.microphonePreset),
     audioInputLines: normalizeAudioInputLines(stored.audioInputLines),
     audioEqualizer: normalizeProgramEqualizer(stored.audioEqualizer),
+    audioDynamics: normalizeProgramDynamics(stored.audioDynamics),
     sanctuaryDisplay: normalizeSanctuaryDisplay(stored.sanctuaryDisplay),
     displayBackgrounds: normalizeDisplayBackgrounds(stored.displayBackgrounds),
     audioChannelMode: stored.audioChannelMode === "mono" ? "mono" : "stereo",
@@ -366,6 +369,7 @@ export const getSettings = (): Settings => {
 export const sanitizeSettingsUpdate = (update: SettingsUpdate): SettingsUpdate => {
   const sanitized: SettingsUpdate = {};
   if (update.audioEqualizer !== undefined) sanitized.audioEqualizer = normalizeProgramEqualizer(update.audioEqualizer);
+  if (update.audioDynamics !== undefined) sanitized.audioDynamics = normalizeProgramDynamics(update.audioDynamics);
   if (typeof update.microphoneMuted === "boolean") sanitized.microphoneMuted = update.microphoneMuted;
   if (update.microphoneChannel !== undefined) sanitized.microphoneChannel = normalizeAudioInputChannel(update.microphoneChannel);
   if (update.microphonePreset !== undefined) sanitized.microphonePreset = normalizeAudioInputPreset(update.microphonePreset);

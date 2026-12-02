@@ -4054,5 +4054,25 @@ body.projection-mode, body.projection-mode * { cursor: none !important; }
   border-color: var(--accent-2);
 }
 .mixer-master-heading .mixer-vst-jump { padding: 2px 7px; font-size: 11px; }
+.audio-mixer-panel .mixer-insert-button { justify-self: start; grid-column: 1 / -1; }
+.mixer-master-effects { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+.audio-mixer-panel .mixer-channel { grid-template-rows: auto; }
+.mixer-horizontal .mixer-channels { display: grid; }
+.mixer-horizontal .mixer-channel { grid-template-columns: minmax(0, 1fr); border: 1px solid var(--border); border-radius: 6px; }
+.mixer-horizontal .mixer-channel .mixer-meter { grid-row: auto; }
+.mixer-horizontal .mixer-channel .mixer-fader { grid-row: auto; }
+.mixer-vertical .mixer-master { grid-template-columns: minmax(28px, 1fr) 36px; }
+.mixer-vertical .mixer-input-line { grid-template-columns: minmax(28px, 1fr) 36px; }
+.mixer-vertical .mixer-master-heading, .mixer-vertical .mixer-input-line > :not(.mixer-meter, .mixer-fader) { grid-column: 1 / -1; }
+.mixer-vertical :is(.mixer-master, .mixer-input-line, .mixer-channel) > .mixer-meter { grid-row: 2; height: 110px; }
+.mixer-vertical :is(.mixer-master, .mixer-input-line, .mixer-channel) > .mixer-fader {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 30px;
+  height: 110px;
+  justify-self: center;
+}
+.program-display-menu { color: var(--text); background: var(--panel-strong); }
+.program-display-menu strong, .program-display-menu p { padding: 4px 8px; margin: 0; }
 [data-layout-locked] :is(.dock-zone-resizer,.dock-group-resizer,.dock-tab,.floating-dock-title){cursor:default}
 [data-layout-locked] :is(.dock-grip,.floating-dock-resize){visibility:hidden}

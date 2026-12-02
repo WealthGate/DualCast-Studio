@@ -3,7 +3,15 @@ import { AudioInputPreset } from "../../shared/programAudio";
 const fadeSeconds = 0.02;
 // Chromium's compressor adds makeup gain. Match preset loudness before the
 // operator's fader and leave headroom for the two summed Choir taps.
-const presetTrim: Record<AudioInputPreset, number> = { clean: 1, radio: 0.51, vocal: 0.65, choir: 0.55 };
+const presetTrim: Record<AudioInputPreset, number> = { clean: 1, radio: 0.51, vocal: 0.65, choir: 0.68, drums: 0.75, piano: 0.83, strings: 0.84 };
+const profiles = {
+  radio:   { cutoff: 75, toneHz: 165, toneDb: 2.5, presenceHz: 2650, presenceDb: 3, threshold: -22, ratio: 3.5, attack: 0.004, release: 0.12 },
+  vocal:   { cutoff: 85, toneHz: 300, toneDb: -2.5, presenceHz: 3200, presenceDb: 2.5, threshold: -19, ratio: 3, attack: 0.009, release: 0.13 },
+  choir:   { cutoff: 70, toneHz: 320, toneDb: -2, presenceHz: 2800, presenceDb: 1.5, threshold: -17, ratio: 2, attack: 0.018, release: 0.20 },
+  drums:   { cutoff: 30, toneHz: 245, toneDb: -2.5, presenceHz: 3700, presenceDb: 2, threshold: -16, ratio: 2.5, attack: 0.024, release: 0.085 },
+  piano:   { cutoff: 35, toneHz: 230, toneDb: -1.5, presenceHz: 2500, presenceDb: 1, threshold: -14, ratio: 1.6, attack: 0.025, release: 0.16 },
+  strings: { cutoff: 50, toneHz: 335, toneDb: -2, presenceHz: 2900, presenceDb: -1.5, threshold: -16, ratio: 1.7, attack: 0.024, release: 0.22 }
+};
 
 export const createAudioInputEffect = (context: BaseAudioContext, initialPreset: AudioInputPreset) => {
   const input = context.createGain();
@@ -18,32 +26,33 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
     let first: AudioNode = level;
 
     if (preset !== "clean") {
+      const profile = profiles[preset];
       const highpass = context.createBiquadFilter();
       highpass.type = "highpass";
-      highpass.frequency.value = preset === "radio" ? 75 : 90;
+      highpass.frequency.value = profile.cutoff;
       highpass.Q.value = -3;
       first = highpass;
 
       const tone = context.createBiquadFilter();
       tone.type = preset === "radio" ? "lowshelf" : "peaking";
-      tone.frequency.value = preset === "radio" ? 165 : 280;
-      tone.gain.value = preset === "radio" ? 2.5 : -2.5;
+      tone.frequency.value = profile.toneHz;
+      tone.gain.value = profile.toneDb;
       tone.Q.value = 0.85;
       highpass.connect(tone);
 
       const presence = context.createBiquadFilter();
       presence.type = "peaking";
-      presence.frequency.value = preset === "radio" ? 2650 : 3300;
-      presence.gain.value = preset === "radio" ? 3 : 2;
+      presence.frequency.value = profile.presenceHz;
+      presence.gain.value = profile.presenceDb;
       presence.Q.value = 0.85;
       tone.connect(presence);
 
       const compressor = context.createDynamicsCompressor();
-      compressor.threshold.value = preset === "radio" ? -22 : -18;
+      compressor.threshold.value = profile.threshold;
       compressor.knee.value = 16;
-      compressor.ratio.value = preset === "radio" ? 3.5 : 2.5;
-      compressor.attack.value = preset === "radio" ? 0.004 : 0.01;
-      compressor.release.value = 0.12;
+      compressor.ratio.value = profile.ratio;
+      compressor.attack.value = profile.attack;
+      compressor.release.value = profile.release;
       presence.connect(compressor);
       compressor.connect(level);
       nodes.push(highpass, tone, presence, compressor);
@@ -66,7 +75,7 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
           oscillators.push(drift);
 
           const wet = context.createGain();
-          wet.gain.value = 0.27;
+          wet.gain.value = 0.15;
           const pan = context.createStereoPanner();
           pan.pan.value = voice.pan;
           compressor.connect(delay).connect(wet).connect(pan).connect(level);

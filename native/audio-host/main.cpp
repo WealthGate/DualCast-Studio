@@ -247,7 +247,14 @@ void audioLoop() {
             in[c][f] = pluginInputs == 1 ? (stereo[(offset + f) * 2] + stereo[(offset + f) * 2 + 1]) * .5f : stereo[(offset + f) * 2 + c];
         }
         {
-          std::lock_guard<std::recursive_mutex> guard(pluginMutex);
+          std::unique_lock<std::recursive_mutex> guard(pluginMutex, std::try_to_lock);
+          if (!guard.owns_lock()) {
+            // Vendor editor calls can hold this lock across disk or GUI work.
+            // Keep transport moving while the editor finishes.
+            std::copy_n(stereo.data() + offset * 2, count * 2, result.data() + offset * 2);
+            samplePosition.fetch_add(count);
+            continue;
+          }
           if (vst3) {
             try {
               if (vst3->delay() != pluginLatency) throw std::runtime_error("The VST3 plug-in changed its latency. Enable it again to apply its settings.");
@@ -406,7 +413,8 @@ int wmain(int argc, wchar_t** argv) {
     MSG msg{};
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
     if (editorOpen && !vst3) {
-      std::lock_guard<std::recursive_mutex> guard(pluginMutex); dispatch(EditorIdle);
+      std::unique_lock<std::recursive_mutex> guard(pluginMutex, std::try_to_lock);
+      if (guard.owns_lock()) dispatch(EditorIdle);
     }
   }
   audio.join();

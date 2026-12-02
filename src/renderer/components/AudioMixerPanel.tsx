@@ -44,7 +44,9 @@ const InputLineControls: React.FC<{
   onChange: (update: Partial<AudioInputLine>) => void;
   onRemove?: () => void;
   openSettings?: boolean;
-}> = ({ line, meterId, enabled, devices, onChange, onRemove, openSettings }) => {
+  vertical: boolean;
+  onVst: () => void;
+}> = ({ line, meterId, enabled, devices, onChange, onRemove, openSettings, vertical, onVst }) => {
   const [draftName, setDraftName] = useState(line.name);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => setDraftName(line.name), [line.name]);
@@ -68,7 +70,7 @@ const InputLineControls: React.FC<{
           aria-label={`Mute ${line.name}`} aria-pressed={line.muted}
           onClick={() => onChange({ muted: !line.muted })}>{line.muted ? "Muted" : "Mute"}</button>
       </div>
-      <Meter id={meterId} label={line.name} horizontal />
+      <Meter id={meterId} label={line.name} horizontal={!vertical} />
       <Fader label={`${line.name} volume`} gain={line.gain} onChange={gain => onChange({ gain })} />
       <div role="group" aria-label={`${line.name} effect`} className="mixer-preset-buttons">
         {presets.map(([key, preset]) => (
@@ -76,6 +78,7 @@ const InputLineControls: React.FC<{
             aria-pressed={line.preset === key} onClick={() => onChange({ preset: key })}>{preset.label}</button>
         ))}
       </div>
+      <button type="button" className="btn btn-outline mixer-insert-button" onClick={onVst} aria-label={`VST for ${line.name}`}>VST</button>
       {enabled && !line.muted && (issue ? <p role="alert">{issue}</p> : <InputStatus id={meterId} wholeDevice={line.channel === null} />)}
       <details className="mixer-input-settings" open={openSettings}>
         <summary>Input settings</summary>
@@ -127,13 +130,30 @@ const AudioMixerPanel: React.FC = () => {
   const [microphones, setMicrophones] = useState<MicrophoneDevice[]>([]);
   const [newLineId, setNewLineId] = useState<string>();
   const [settingsError, setSettingsError] = useState("");
+  const activeInserts = useAppStore(state => state.programPlugin?.inserts);
   const vstSection = useRef<HTMLDivElement>(null);
+  const [vstTarget, setVstTarget] = useState("master");
+  const [vertical, setVertical] = useState(() => localStorage.getItem("openchurch:mixer-layout") === "vertical");
   const audioSources = Object.values(sources).filter(supportsAudio).map(source => {
     const live = programSources[`program:${source.id}`];
-    return live ? { ...source, volume: live.volume, audioEnabled: live.audioEnabled, audioScope: live.audioScope } : source;
+    return live ? { ...source, volume: live.volume, audioEnabled: live.audioEnabled, audioScope: live.audioScope, audioPreset: live.audioPreset } : source;
   });
   const microphoneEnabled = settings.audioMode === "microphone" || settings.audioMode === "both";
   const lines = settings.audioInputLines ?? [];
+  const vstTargets = [
+    { id: "master", name: "Program Master" },
+    { id: "microphone", name: "Primary microphone" },
+    ...lines.map(line => ({ id: audioInputMeterId(line.id), name: line.name })),
+    ...audioSources.map(source => ({ id: source.id, name: source.name }))
+  ];
+  for (const id of Object.keys(activeInserts ?? {})) {
+    if (!vstTargets.some(target => target.id === id)) vstTargets.push({ id, name: "Removed channel" });
+  }
+  const openVst = (target: string) => {
+    setVstTarget(target);
+    vstSection.current?.scrollIntoView({ block: "start" });
+    vstSection.current?.focus({ preventScroll: true });
+  };
 
   useEffect(() => {
     let revision = 0;
@@ -194,19 +214,27 @@ const AudioMixerPanel: React.FC = () => {
   };
 
   return (
-    <section className="compact-dock-panel audio-mixer-panel">
+    <section className={`compact-dock-panel audio-mixer-panel ${vertical ? "mixer-vertical" : "mixer-horizontal"}`}>
       <div className="mixer-master">
         <div className="mixer-master-heading">
           <strong>Program Master</strong>
           <output>{Math.round(settings.masterAudioGain * 100)}%</output>
-          <button type="button" className="btn btn-outline mixer-vst-jump" onClick={() => {
-            vstSection.current?.scrollIntoView({ block: "start" });
-            vstSection.current?.focus({ preventScroll: true });
-          }}>VST effects</button>
+          <button type="button" className="btn btn-outline mixer-vst-jump" onClick={() => openVst("master")}>Master VST</button>
+          <button type="button" className="btn btn-outline" aria-label="Vertical mixer layout" aria-pressed={vertical} onClick={() => {
+            localStorage.setItem("openchurch:mixer-layout", vertical ? "horizontal" : "vertical");
+            setVertical(!vertical);
+          }}>{vertical ? "Vertical" : "Horizontal"}</button>
         </div>
-        <Meter id="master" label="Program master" horizontal />
+        <Meter id="master" label="Program master" horizontal={!vertical} />
         <Fader label="Master Program audio" gain={settings.masterAudioGain}
           onChange={masterAudioGain => { void saveSettings({ masterAudioGain }); }} />
+        <div className="mixer-master-effects" role="group" aria-label="Program dynamics">
+          {(["glue", "master"] as const).map(mode => <button key={mode} type="button" className="btn btn-outline"
+            aria-pressed={settings.audioDynamics === mode}
+            onClick={() => void saveSettings({ audioDynamics: settings.audioDynamics === mode ? "off" : mode })}>
+            {mode === "glue" ? "Glue" : "Master"}
+          </button>)}
+        </div>
       </div>
       <div className="mixer-routing">
         <StreamAudioCheck />
@@ -230,9 +258,8 @@ const AudioMixerPanel: React.FC = () => {
             disabled={lines.length >= maxAdditionalAudioInputs}>Add input line</button>
         </div>
         {settingsError ? <p role="alert" className="mixer-input-status">{settingsError}</p> : null}
-        {!microphoneEnabled ? <button className="btn btn-outline" onClick={() => void saveSettings({ audioMode: settings.audioMode === "system" ? "both" : "microphone" })}>Include input lines in Program</button> : null}
         {lines.length >= maxAdditionalAudioInputs ? <p className="field-help">All eight input lines are in use.</p> : null}
-        <InputLineControls meterId="microphone" devices={microphones} enabled={microphoneEnabled}
+        <InputLineControls meterId="microphone" devices={microphones} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
           line={{ id: "microphone", name: "Primary microphone", deviceId: settings.microphoneDeviceId === "default" ? null : settings.microphoneDeviceId,
             channel: settings.microphoneChannel ?? null, gain: settings.microphoneGain,
             muted: settings.microphoneMuted ?? false, preset: settings.microphonePreset ?? "clean" }}
@@ -245,7 +272,7 @@ const AudioMixerPanel: React.FC = () => {
           }); }}
         />
         {lines.map(line => <InputLineControls key={line.id} line={line} meterId={audioInputMeterId(line.id)}
-          enabled={microphoneEnabled} devices={microphones} openSettings={newLineId === line.id || undefined}
+          enabled={microphoneEnabled} devices={microphones} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
           onChange={patch => editLine(line.id, patch)} onRemove={() => {
             const current = useAppStore.getState().settings.audioInputLines ?? [];
             void saveSettings({ audioInputLines: current.filter(input => input.id !== line.id) });
@@ -255,11 +282,16 @@ const AudioMixerPanel: React.FC = () => {
         {audioSources.map((source) => (
           <div key={source.id} className={`mixer-channel ${source.audioEnabled ? "active" : "muted"}`}>
             <div className="mixer-channel-name" title={source.name}>{source.name}</div>
-            <Meter id={source.id} label={source.name} />
+            <Meter id={source.id} label={source.name} horizontal={!vertical} />
             <Fader label={`${source.name} volume`} gain={source.volume ?? 1}
               onChange={volume => mixSource(source.id, { volume })}
               onCommit={saveMix} />
             <span className="mixer-value">{Math.round((source.volume ?? 1) * 100)}%</span>
+            <select aria-label={`${source.name} effect`} className="mixer-scope" value={source.audioPreset ?? "clean"}
+              onChange={event => persistSourceUpdate(source.id, { audioPreset: event.target.value as AudioInputPreset })}>
+              {presets.map(([key, preset]) => <option key={key} value={key}>{preset.label}</option>)}
+            </select>
+            <button type="button" className="btn btn-outline mixer-insert-button" onClick={() => openVst(source.id)} aria-label={`VST for ${source.name}`}>VST</button>
             <select
               className="mixer-scope"
               aria-label={`${source.name} routing`}
@@ -300,7 +332,8 @@ const AudioMixerPanel: React.FC = () => {
           <span>{Math.round(programAudioMonitorGain * 100)}%</span>
         </label>
       </div>
-      <div ref={vstSection} tabIndex={-1} aria-label="VST effects"><AudioPluginsPanel /></div>
+      <div ref={vstSection} tabIndex={-1} aria-label="VST effects"><AudioPluginsPanel
+        target={vstTargets.some(item => item.id === vstTarget) ? vstTarget : "master"} targets={vstTargets} onTargetChange={setVstTarget} /></div>
     </section>
   );
 };

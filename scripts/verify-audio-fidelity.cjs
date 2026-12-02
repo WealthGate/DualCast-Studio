@@ -78,6 +78,10 @@ if (!process.versions.electron) {
         const radio = await renderPreset('radio');
         const vocal = await renderPreset('vocal');
         const choir = await renderPreset('choir');
+        for (const preset of ['drums','piano','strings']) {
+          const samples=(await renderPreset(preset)).getChannelData(0);
+          assert(samples.every(Number.isFinite) && samples.some(sample=>Math.abs(sample)>0.01), preset+' lost audio');
+        }
         const change = (buffer,f) => 20*Math.log10(amplitude(buffer,f)/amplitude(clean,f));
         const width = buffer => {
           const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
@@ -97,6 +101,11 @@ if (!process.versions.electron) {
         const data=new Float32Array(analyser.fftSize),peak=()=>{analyser.getFloatTimeDomainData(data);return data.reduce((n,v)=>Math.max(n,Math.abs(v)),0);};
         bus.setSources([{id:'music',stream:source.stream,gain:1}]);await inputContext.resume();await context.resume();await wait(500);
         const originalPeak=peak();assert(originalPeak>0.18&&originalPeak<0.22,'Source fidelity gain '+originalPeak+' '+JSON.stringify({routes,state:context.state,time:context.currentTime,inputState:inputContext.state,track:source.stream.getAudioTracks()[0].getSettings()}));
+        bus.dynamics.update('glue');await wait(220);
+        assert(peak()>0.05,'Glue interrupted audio');
+        bus.setMasterGain(2);toneGain.gain.value=0.9;bus.dynamics.update('master');await wait(300);
+        assert(peak()>0.25&&peak()<0.9,'Master failed to control peaks: '+peak());
+        bus.dynamics.update('off');bus.setMasterGain(1);toneGain.gain.value=0.2;
         for(let i=0;i<25;i++){
           bus.setSources([{id:'music',stream:source.stream,gain:0.5}]);
           bus.equalizer.update({...defaults,enabled:true});bus.equalizer.update(defaults);

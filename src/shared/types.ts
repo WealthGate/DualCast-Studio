@@ -1,4 +1,5 @@
 import type { ThemePreference } from "./interfaceThemes";
+import type { AudioInputPreset } from "./programAudio";
 
 export type AudioChannelMode = "mono" | "stereo";
 export type SceneTransitionType = "cut" | "fade" | "crossfade" | "wipe-left" | "wipe-right" | "slide-left" | "slide-right" | "zoom" | "iris";
@@ -108,6 +109,7 @@ type SourceBase = {
   enabled: boolean;
   audioEnabled: boolean;
   audioScope?: AudioRoutingScope;
+  audioPreset?: AudioInputPreset;
   captureCursor?: "never" | "motion" | "always";
   volume?: number;
   rotation?: number;
@@ -302,6 +304,7 @@ export type ServiceSchedule = {
 export type Settings = {
   displayBackgrounds?: import("./backgrounds").DisplayBackgrounds;
   audioEqualizer?: import("./programAudio").ProgramEqualizerSettings;
+  audioDynamics?: import("./programAudio").ProgramDynamics;
   serviceSchedules?: ServiceSchedule[];
   sanctuaryDisplay?: SanctuaryDisplaySettings;
   audioChannelMode?: AudioChannelMode;

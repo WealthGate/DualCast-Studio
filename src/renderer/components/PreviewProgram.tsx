@@ -7,6 +7,7 @@ import { createVisibilityTransition, emptyLowerThirdCue, updateLowerThirdCue, Lo
 import { drawDesignerLowerThird } from "../utils/designerLowerThird";
 import { showsPresentationText } from "../../shared/displayText";
 import DisplayTextControls from "./DisplayTextControls";
+import ProgramDisplayMenu from "./ProgramDisplayMenu";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resizeCanvas, useCanvasRenderer } from "../hooks/useCanvasRenderer";
 import { drawSceneTransition } from "../utils/transitions";
@@ -707,7 +708,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       const stream = source.type === "display" || source.type === "window"
         ? media?.stream
         : media?.audioEl ?? media?.videoEl;
-      if (stream) audioSources.push({ stream, id: sourceMeterId(source.id), gain: source.volume ?? 1 });
+      if (stream) audioSources.push({ stream, id: sourceMeterId(source.id), gain: source.volume ?? 1, preset: source.audioPreset });
     });
 
     if (includeMicrophone) {
@@ -752,6 +753,10 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   useEffect(() => {
     programAudioBusRef.current?.equalizer.update(settings.audioEqualizer);
   }, [settings.audioEqualizer]);
+
+  useEffect(() => {
+    programAudioBusRef.current?.dynamics.update(settings.audioDynamics);
+  }, [settings.audioDynamics]);
 
   useEffect(() => {
     if (programMixGainRef.current) setProgramChannelMode(programMixGainRef.current, settings.audioChannelMode ?? "stereo");
@@ -1687,11 +1692,11 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
             <h2>Program</h2>
             <span className={isCutToBlack ? "tag alert" : "tag"}>{isCutToBlack ? "BLACK" : "LIVE"}</span>
           </div>
-          <div className="pane-body program-body" ref={programContainerRef}>
+          <ProgramDisplayArea containerRef={programContainerRef}>
             <div className="canvas-stage" style={{ width: previewCanvasSize.width, height: previewCanvasSize.height }}>
               <canvas ref={programCanvasRef} className="video-surface" />
             </div>
-          </div>
+          </ProgramDisplayArea>
         </div>
       </div>
     </section>
@@ -1699,3 +1704,16 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
 };
 
 export default React.memo(PreviewProgram);
+
+const ProgramDisplayArea = ({ containerRef, children }: { containerRef: React.RefObject<HTMLDivElement>; children: React.ReactNode }) => {
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  return <div className="pane-body program-body" ref={containerRef} tabIndex={0} aria-label="Program output"
+    onContextMenu={event => {
+      event.preventDefault();
+      const bounds = event.currentTarget.getBoundingClientRect();
+      setMenu({ x: event.clientX || bounds.left, y: event.clientY || bounds.top });
+    }}>
+    {children}
+    {menu && <ProgramDisplayMenu {...menu} onClose={() => setMenu(null)} />}
+  </div>;
+};

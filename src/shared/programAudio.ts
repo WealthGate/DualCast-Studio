@@ -5,6 +5,10 @@ export type ProgramEqualizerSettings = {
   highGainDb: number;
 };
 
+export type ProgramDynamics = "off" | "glue" | "master";
+export const normalizeProgramDynamics = (value: unknown): ProgramDynamics =>
+  value === "glue" || value === "master" ? value : "off";
+
 export const defaultProgramEqualizer: ProgramEqualizerSettings = {
   enabled: false,
   lowGainDb: 0,
@@ -23,7 +27,10 @@ export const audioInputPresets = {
   clean: { label: "Clean", description: "Original input sound" },
   radio: { label: "Radio Gold", description: "Warm, clear speech with even levels" },
   vocal: { label: "Lead Vocal", description: "Clear singing with gentle compression" },
-  choir: { label: "Choir", description: "Stereo vocal doubling and space" }
+  choir: { label: "Choir", description: "Gentle ensemble compression and stereo space" },
+  drums: { label: "Drums", description: "Tight low end and clear transients" },
+  piano: { label: "Piano", description: "Clear attacks with gentle level control" },
+  strings: { label: "Strings", description: "Reduce boxiness and soften harsh upper mids" }
 } as const;
 
 export type AudioInputPreset = keyof typeof audioInputPresets;

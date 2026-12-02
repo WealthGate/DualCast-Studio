@@ -98,8 +98,21 @@ module.exports = async function verifyStudioUsability(window) {
     finder = await start('');
     button('Audio Mixer', finder).click();
     await until(() => !modal(), 'Audio mixer shortcut did not close Finder');
-    (await until(() => button('VST effects'), 'VST effects shortcut is missing')).click();
+    (await until(() => button('Master VST'), 'Master VST shortcut is missing')).click();
     assert(document.activeElement?.getAttribute('aria-label') === 'VST effects', 'VST shortcut did not focus the insert');
+    const layout = document.querySelector('[aria-label="Vertical mixer layout"]');
+    layout.click();
+    await until(() => layout.getAttribute('aria-pressed') === 'true' && document.querySelector('.mixer-vertical'), 'Mixer did not switch to vertical');
+    layout.click();
+    await until(() => document.querySelector('.mixer-horizontal'), 'Mixer did not switch to horizontal');
+    for (const [label, mode] of [['Glue', 'glue'], ['Master', 'master'], ['Master', 'off']]) {
+      button(label, document.querySelector('.mixer-master-effects')).click();
+      await until(() => store.getState().settings.audioDynamics === mode, 'Program dynamics did not switch to ' + mode);
+    }
+    document.querySelector('.program-body').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 45 }));
+    const displayMenu = await until(() => document.querySelector('.program-display-menu'), 'Program display menu did not open');
+    displayMenu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await until(() => !document.querySelector('.program-display-menu'), 'Program display menu did not dismiss');
     return { keyboardFinder: true, sermonSlide: true, privateNote: true, localLyrics: true, offlineScripture: true, cueKeptProgram: true, themes: backgrounds.size, panelsMenu: true, vstShortcut: true };
   })()`, true);
 };

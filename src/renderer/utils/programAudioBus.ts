@@ -4,6 +4,7 @@ import { createProgramEqualizer } from "./programEqualizer";
 import { AudioMeterSnapshot } from "../audioMeterBus";
 import { AudioInputPreset, maxAudioInputChannels } from "../../shared/programAudio";
 import { createAudioInputEffect } from "./audioInputEffects";
+import { createProgramDynamics } from "./programDynamics";
 
 export type ProgramAudioSource = {
   id: string;
@@ -63,7 +64,8 @@ export const createProgramAudioBus = () => {
   sourceFallback.connect(equalizer.input);
   pluginInput.connect(sourceFallback);
   equalizer.output.connect(masterGain);
-  const output = createStereoProgramOutput(context, masterGain);
+  const dynamics = createProgramDynamics(context, masterGain);
+  const output = createStereoProgramOutput(context, dynamics.output);
   let pluginNode: AudioNode | null = null;
   output.connect(destination);
   const monitorDelay = context.createDelay(0.25);
@@ -71,11 +73,13 @@ export const createProgramAudioBus = () => {
   const monitor = createProgramAudioMonitor(context, monitorDelay, false, 0);
   const masterMeter = createMeter(context, output, 2);
   const mediaNodes = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
+  const sourceInserts = new Map<string, AudioNode>();
   const inputs = new Map<ProgramAudioSource["stream"], { source: AudioNode; splitter?: ChannelSplitterNode; users: number }>();
   const routes = new Map<string, {
     stream: ProgramAudioSource["stream"];
     channel: number | null;
     input: AudioNode;
+    insertInput: GainNode;
     gain: GainNode;
     targetGain: number;
     effect?: ReturnType<typeof createAudioInputEffect>;
@@ -86,8 +90,10 @@ export const createProgramAudioBus = () => {
     const route = routes.get(id);
     if (!route) return;
     route.meter.stop();
-    route.input.disconnect(route.effect?.input ?? route.gain, (route.channel ?? 1) - 1);
+    route.input.disconnect(route.effect?.input ?? route.insertInput, (route.channel ?? 1) - 1);
     route.effect?.stop();
+    route.insertInput.disconnect();
+    sourceInserts.get(id)?.disconnect(route.gain);
     route.gain.disconnect();
     const input = inputs.get(route.stream)!;
     input.users -= 1;
@@ -110,7 +116,7 @@ export const createProgramAudioBus = () => {
   context.addEventListener("statechange", resume);
   resume();
   return {
-    context, destination, masterGain, output, monitor, equalizer, pluginInput,
+    context, destination, masterGain, output, monitor, equalizer, dynamics, pluginInput,
     setMonitorPictureLatency: (milliseconds: number) => {
       const audioLatency = (context.baseLatency || 0) + (context.outputLatency || 0);
       const seconds = Math.max(0, Math.min(0.25, milliseconds / 1000 - audioLatency));
@@ -127,6 +133,19 @@ export const createProgramAudioBus = () => {
       pluginInput.disconnect(pluginNode ?? sourceFallback);
       pluginNode?.disconnect(equalizer.input);
       pluginNode = node;
+    },
+    setSourcePlugin: (id: string, node: AudioNode | null) => {
+      const previous = sourceInserts.get(id);
+      if (previous === node) return;
+      const route = routes.get(id);
+      if (route) {
+        route.insertInput.connect(node ?? route.gain);
+        route.insertInput.disconnect(previous ?? route.gain);
+        previous?.disconnect(route.gain);
+        node?.connect(route.gain);
+      }
+      if (node) sourceInserts.set(id, node);
+      else sourceInserts.delete(id);
     },
     setSources: (sources: ProgramAudioSource[]) => {
       const active = new Set<string>();
@@ -170,14 +189,18 @@ export const createProgramAudioBus = () => {
           }
           const routeInput = channel ? input.splitter! : input.source;
           const gain = context.createGain();
+          const insertInput = context.createGain();
+          const insert = sourceInserts.get(entry.id);
           const effect = entry.preset && createAudioInputEffect(context, entry.preset);
           gain.gain.value = targetGain;
-          routeInput.connect(effect?.input ?? gain, (channel ?? 1) - 1);
-          effect?.output.connect(gain);
+          routeInput.connect(effect?.input ?? insertInput, (channel ?? 1) - 1);
+          effect?.output.connect(insertInput);
+          insertInput.connect(insert ?? gain);
+          insert?.connect(gain);
           gain.connect(pluginInput);
           input.users += 1;
           const meter = createMeter(context, gain, effect ? 2 : channels);
-          route = { stream: entry.stream, channel, input: routeInput, gain, targetGain, effect, meter, meterChannels };
+          route = { stream: entry.stream, channel, input: routeInput, insertInput, gain, targetGain, effect, meter, meterChannels };
           routes.set(entry.id, route);
         }
         if (route.targetGain !== targetGain) setGain(route.gain, targetGain, context.currentTime);
@@ -198,6 +221,7 @@ export const createProgramAudioBus = () => {
       Array.from(routes.keys()).forEach(removeRoute);
       masterMeter.stop();
       equalizer.stop();
+      dynamics.stop();
       pluginInput.disconnect();
       sourceFallback.disconnect();
       pluginNode?.disconnect(equalizer.input);

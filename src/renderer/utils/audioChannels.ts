@@ -7,7 +7,7 @@ export const setProgramChannelMode = (mix: GainNode, mode: AudioChannelMode) => 
 };
 
 // Upmix mono before the splitter so both physical output channels and meters receive audio.
-export const createStereoProgramOutput = (context: BaseAudioContext, mix: GainNode) => {
+export const createStereoProgramOutput = (context: BaseAudioContext, mix: AudioNode) => {
   const output = context.createGain();
   output.channelInterpretation = "speakers";
   output.channelCountMode = "explicit";

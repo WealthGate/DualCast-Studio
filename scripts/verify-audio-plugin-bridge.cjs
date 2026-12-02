@@ -104,7 +104,7 @@ if (!process.versions.electron) {
           return {matched:matched/samples,dry:dry/samples,other:other/samples,stereoError,samples,delayFrames:delay};
         };
         await context.resume();await wait(150);
-        const direct=compare(await capture(),2048,1);assert(direct.matched===1,'Dry bridge changed PCM: '+JSON.stringify(direct));
+        const direct=compare(await capture(),0,1);assert(direct.matched===1,'An unused bridge changed PCM: '+JSON.stringify(direct));
         const started=await window.dualcast.configureAudioPlugin({action:'start',id:'fixture-attenuator'});
         assert(started.running&&started.session,'Native plugin did not activate: '+JSON.stringify(started));
         await wait(500);const wet=compare(await capture(),2048,0.5);
