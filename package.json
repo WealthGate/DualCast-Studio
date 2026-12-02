@@ -1,6 +1,6 @@
 {
   "name": "openchurch-broadcast-studio",
-  "version": "0.6.61",
+  "version": "0.6.62",
   "private": true,
   "description": "Open church production, presentation, recording, and multi-destination streaming studio",
   "author": {
@@ -70,7 +70,8 @@
     "vitest": "^4.1.11"
   },
   "overrides": {
-    "minimatch@>=7.0.0 <11.0.1": "^11.0.1"
+    "minimatch@>=7.0.0 <11.0.1": "^11.0.1",
+    "tar": "^8.0.5"
   },
   "build": {
     "appId": "com.dualcast.studio",
