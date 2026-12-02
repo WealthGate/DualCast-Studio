@@ -110,6 +110,7 @@ type SourceBase = {
   audioEnabled: boolean;
   audioScope?: AudioRoutingScope;
   audioPreset?: AudioInputPreset;
+  audioEffectStrength?: number;
   captureCursor?: "never" | "motion" | "always";
   volume?: number;
   rotation?: number;
@@ -305,6 +306,9 @@ export type Settings = {
   displayBackgrounds?: import("./backgrounds").DisplayBackgrounds;
   audioEqualizer?: import("./programAudio").ProgramEqualizerSettings;
   audioDynamics?: import("./programAudio").ProgramDynamics;
+  glueStrength?: number;
+  masterStrength?: number;
+  audioSyncMs?: number;
   serviceSchedules?: ServiceSchedule[];
   sanctuaryDisplay?: SanctuaryDisplaySettings;
   audioChannelMode?: AudioChannelMode;
@@ -327,6 +331,7 @@ export type Settings = {
   microphoneMuted?: boolean;
   microphoneChannel?: number | null;
   microphonePreset?: import("./programAudio").AudioInputPreset;
+  microphoneEffectStrength?: number;
   audioInputLines?: import("./programAudio").AudioInputLine[];
   lastDisplayId: string | null;
   streamRtmpUrl: string;

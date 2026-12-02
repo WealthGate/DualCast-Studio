@@ -4056,11 +4056,38 @@ body.projection-mode, body.projection-mode * { cursor: none !important; }
 .mixer-master-heading .mixer-vst-jump { padding: 2px 7px; font-size: 11px; }
 .audio-mixer-panel .mixer-insert-button { justify-self: start; grid-column: 1 / -1; }
 .mixer-master-effects { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+.mixer-strip-toolbar { display: flex; flex-wrap: wrap; gap: 6px; }
+.mixer-strips { min-width: 0; }
+.mixer-effect-strength { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; grid-column: 1 / -1; }
+.mixer-effect-strength .btn { padding: 3px 6px; }
+.mixer-effect-strength output { min-width: 4ch; font-variant-numeric: tabular-nums; }
 .audio-mixer-panel .mixer-channel { grid-template-rows: auto; }
 .mixer-horizontal .mixer-channels { display: grid; }
 .mixer-horizontal .mixer-channel { grid-template-columns: minmax(0, 1fr); border: 1px solid var(--border); border-radius: 6px; }
 .mixer-horizontal .mixer-channel .mixer-meter { grid-row: auto; }
 .mixer-horizontal .mixer-channel .mixer-fader { grid-row: auto; }
+.mixer-vertical .mixer-strips {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 174px;
+  align-items: start;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 9px;
+}
+.mixer-vertical :is(.mixer-inputs, .mixer-channels) { display: contents; }
+.mixer-vertical .mixer-master { position: static; }
+.mixer-vertical .mixer-channel {
+  grid-template-columns: minmax(28px, 1fr) 36px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.mixer-vertical :is(.mixer-master-heading, .mixer-input-heading, .mixer-channel-name) {
+  min-height: 35px;
+  align-content: center;
+}
+.mixer-vertical .mixer-channel-name { white-space: normal; overflow-wrap: anywhere; }
+.mixer-vertical .mixer-value { grid-column: 1 / -1; }
 .mixer-vertical .mixer-master { grid-template-columns: minmax(28px, 1fr) 36px; }
 .mixer-vertical .mixer-input-line { grid-template-columns: minmax(28px, 1fr) 36px; }
 .mixer-vertical .mixer-master-heading, .mixer-vertical .mixer-input-line > :not(.mixer-meter, .mixer-fader) { grid-column: 1 / -1; }

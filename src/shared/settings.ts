@@ -1,6 +1,6 @@
 import { Scene, Source, SourceCrop, SourceGroup, SourceRect, SourceType, StudioState } from "./types";
 import { normalizeScrollingText } from "./scrollingText";
-import { normalizeAudioInputPreset } from "./programAudio";
+import { normalizeAudioInputPreset, normalizeEffectStrength } from "./programAudio";
 
 const sourceTypes = new Set<SourceType>(["display", "window", "camera", "image", "video", "browser", "audio", "text", "scrolling-text"]);
 const clamp = (value: unknown, fallback: number, min: number, max: number) => {
@@ -50,6 +50,7 @@ const normalizeSource = (id: string, value: unknown): Source | null => {
     audioEnabled: source.audioEnabled === true,
     audioScope: source.audioScope === "persistent" ? "persistent" as const : "scene" as const,
     ...(typeof source.audioPreset === "string" ? { audioPreset: normalizeAudioInputPreset(source.audioPreset) } : {}),
+    ...(typeof source.audioEffectStrength === "number" ? { audioEffectStrength: normalizeEffectStrength(source.audioEffectStrength) } : {}),
     captureCursor: (source.captureCursor === "motion" || source.captureCursor === "always" ? source.captureCursor : "never") as "never" | "motion" | "always",
     volume: clamp(source.volume, 1, 0, 2),
     rotation: clamp(source.rotation, 0, -360, 360),

@@ -60,7 +60,7 @@ if (!process.versions.electron) {
           const response=20*Math.log10(amplitude(rendered.output,f)/amplitude(rendered.input,f));
           assert(Math.abs(response-gain)<0.6,key+' response '+response+' dB');gains[key]=Number(response.toFixed(2));
         }
-        const renderPreset = async preset => {
+        const renderPreset = async (preset, strength) => {
           const context = new OfflineAudioContext(2,rate,rate);
           const source = context.createBufferSource();
           source.buffer = context.createBuffer(1,rate,rate);
@@ -68,7 +68,7 @@ if (!process.versions.electron) {
           for(let i=0;i<rate;i++) {
             data[i] = [35,165,245,280,2500,2650,2900,3300,3700].reduce((sum,f) => sum + 0.01*Math.sin(2*Math.PI*f*i/rate), 0);
           }
-          const effect = createAudioInputEffect(context,preset);
+          const effect = createAudioInputEffect(context,preset,strength);
           source.connect(effect.input);effect.output.connect(context.destination);source.start();
           const rendered = await context.startRendering();
           effect.stop();
@@ -77,6 +77,9 @@ if (!process.versions.electron) {
         const clean = await renderPreset('clean');
         const radio = await renderPreset('radio');
         const vocal = await renderPreset('vocal');
+        const strongerVocal = await renderPreset('vocal', 150);
+        const presenceRatio = buffer => amplitude(buffer,3300)/amplitude(buffer,280);
+        assert(presenceRatio(strongerVocal) > presenceRatio(vocal)*1.25, 'Effect strength did not increase the audible tone difference');
         const choir = await renderPreset('choir');
         const instrumentContrastDb = {};
         for (const [preset, lower, higher] of [['drums',245,3700],['piano',245,2500],['strings',2900,2500]]) {
@@ -111,6 +114,8 @@ if (!process.versions.electron) {
         assert(peak()>0.05,'Glue interrupted audio');
         bus.setMasterGain(2);toneGain.gain.value=0.9;bus.dynamics.update('master');await wait(300);
         assert(peak()>0.25&&peak()<0.9,'Master failed to control peaks: '+peak());
+        bus.dynamics.update('both',120,110);await wait(300);
+        assert(peak()>0.15&&peak()<0.9,'Combined Glue and Master lost audio or exceeded the peak ceiling: '+peak());
         bus.dynamics.update('off');bus.setMasterGain(1);toneGain.gain.value=0.2;
         for(let i=0;i<25;i++){
           bus.setSources([{id:'music',stream:source.stream,gain:0.5}]);

@@ -31,6 +31,7 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
     const writer = generated?.writable.getWriter();
     const stream = generated ? new MediaStream([generated]) : canvas.captureStream(0);
     const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
+    track.contentHint = "motion";
     let writing = 0, stopped = false;
     const stats = {accepted:0,busyDrops:0,cadenceDrops:0,maxWriteMs:0};
     const shouldDraw = createFrameCadence(fps);
@@ -52,7 +53,8 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
         void writer.write(frame).catch(() => undefined).finally(() => { frame.close(); writing--; stats.maxWriteMs=Math.max(stats.maxWriteMs,performance.now()-began); });
       } else track.requestFrame();
     };
-    draw(performance.now());
+    // Start on a real compositor frame so the capture clock shares its phase
+    // with Program from the first frame, including when reconnecting mid-scene.
     const off = onCanvasFrame(source, draw, fps);
     capture = { stream, unsubscribe: () => { stopped = true; off(); void writer?.close().catch(() => undefined); }, references: 0, stats };
     entries.set(key, capture);

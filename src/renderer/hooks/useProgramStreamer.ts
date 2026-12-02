@@ -61,10 +61,11 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     if (Date.now() - recovery.current.lastAt > 30000) recovery.current.attempts = 0;
     if (recovery.current.attempts >= 5) return false;
     recovery.current.attempts += 1; recovery.current.lastAt = Date.now();
-    if (reduceLoad || recovery.current.attempts >= 2) recovery.current.loadLevel = Math.min(2, recovery.current.loadLevel + 1);
+    if (reduceLoad || recovery.current.attempts >= 2) recovery.current.loadLevel = Math.min(3, recovery.current.loadLevel + 1);
     recovery.current.active = recovery.current.pending = true;
+    const profile = streamingRecoverySettings(useAppStore.getState().settings, recovery.current.loadLevel);
     recovery.current.notice = recovery.current.loadLevel > 0
-      ? `Recovered using 720p, up to ${recovery.current.loadLevel >= 2 ? 15 : 30} fps and lower video bandwidth. Audio quality is unchanged.`
+      ? `Recovered at ${profile.streamResolution} and ${profile.streamFps} fps with lower video bitrate.`
       : "Stream reconnected with fresh video input.";
     captureErrorRef.current = null; setLastError(null); setStatus("reconnecting");
     setStatusMessage(`${reason} Reconnecting automatically…`);

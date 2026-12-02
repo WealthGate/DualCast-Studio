@@ -13,8 +13,10 @@ describe("streaming load at selected resolutions", () => {
     const settings = { streamPreset: "high" as const, streamResolution: "1080p" as const, streamFps: 60 as const, streamAudioBitrate: 192 };
     const first = streamingRecoverySettings(settings, 1);
     const second = streamingRecoverySettings(settings, 2);
-    expect(first).toMatchObject({ streamPreset: "low", streamResolution: "720p", streamFps: 30, streamAudioBitrate: 192 });
-    expect(second).toMatchObject({ streamFps: 15, streamAudioBitrate: 192 });
+    const third = streamingRecoverySettings(settings, 3);
+    expect(first).toMatchObject({ streamPreset: "low", streamResolution: "1080p", streamFps: 60, streamAudioBitrate: 192 });
+    expect(second).toMatchObject({ streamResolution: "720p", streamFps: 30, streamAudioBitrate: 192 });
+    expect(third).toMatchObject({ streamResolution: "720p", streamFps: 15, streamAudioBitrate: 192 });
     expect(streamingProfile(second.streamPreset, second.streamResolution, second.streamFps).videoBitsPerSecond)
       .toBeLessThan(streamingProfile(first.streamPreset, first.streamResolution, first.streamFps).videoBitsPerSecond);
     expect(streamingRecoverySettings({ ...settings, streamFps: 15 as const }, 1).streamFps).toBe(15);

@@ -11,15 +11,18 @@ export const streamingProfile = (preset: StreamingPreset, resolution?: VideoReso
   return { ...size, videoBitsPerSecond: Math.round(base * pixels * rate / 1000) * 1000 };
 };
 
-// Keep the reduced profile for the remainder of this broadcast. Otherwise a
-// later, isolated congestion event restores the original bitrate and repeats
-// the same interruption. Frame-rate reduction also reduces capture/CPU work;
-// audio bitrate and the Program/display raster remain the user's choices.
+// Try reducing compression bitrate first, which preserves motion cadence.
+// After repeated stalls, reduce the raster and then the capture workload.
 export const streamingRecoverySettings = <T extends {
   streamPreset: StreamingPreset; streamResolution?: VideoResolution; streamFps: FrameRatePreset;
-}>(settings: T, level: number): T => level <= 0 ? settings : ({
-  ...settings,
-  streamPreset: "low",
-  streamResolution: "720p",
-  streamFps: Math.min(level >= 2 ? 15 : 30, settings.streamFps) as FrameRatePreset
-});
+}>(settings: T, level: number): T => {
+  if (level <= 0) return settings;
+  const originalResolution = !settings.streamResolution || settings.streamResolution === "auto"
+    ? settings.streamPreset === "low" ? "720p" : "1080p" : settings.streamResolution;
+  return {
+    ...settings,
+    streamPreset: "low",
+    streamResolution: level === 1 ? originalResolution : "720p",
+    streamFps: level === 1 ? settings.streamFps : Math.min(level === 2 ? 30 : 15, settings.streamFps) as FrameRatePreset
+  };
+};

@@ -1,4 +1,4 @@
-import { AudioInputPreset } from "../../shared/programAudio";
+import { AudioInputPreset, normalizeEffectStrength } from "../../shared/programAudio";
 
 const fadeSeconds = 0.02;
 // Chromium's compressor adds makeup gain. Match preset loudness before the
@@ -13,9 +13,10 @@ const profiles = {
   strings: { cutoff: 50, toneHz: 335, toneDb: -3, presenceHz: 2900, presenceDb: -3.6, threshold: -18, ratio: 1.8, attack: 0.024, release: 0.22 }
 };
 
-export const createAudioInputEffect = (context: BaseAudioContext, initialPreset: AudioInputPreset) => {
+export const createAudioInputEffect = (context: BaseAudioContext, initialPreset: AudioInputPreset, initialStrength?: number) => {
   const input = context.createGain();
   const output = context.createGain();
+  let strength = normalizeEffectStrength(initialStrength);
 
   const createPath = (preset: AudioInputPreset, gain: number) => {
     const level = context.createGain();
@@ -24,6 +25,7 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
     const nodes: AudioNode[] = [level];
     const oscillators: OscillatorNode[] = [];
     let first: AudioNode = level;
+    let applyStrength: () => void = () => {};
 
     if (preset !== "clean") {
       const profile = profiles[preset];
@@ -56,6 +58,7 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
       presence.connect(compressor);
       compressor.connect(level);
       nodes.push(highpass, tone, presence, compressor);
+      const choirTaps: GainNode[] = [];
 
       if (preset === "choir") {
         // Modulated short taps spread vowel harmonics while leaving the direct
@@ -76,17 +79,29 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
 
           const wet = context.createGain();
           wet.gain.value = 0.22;
+          choirTaps.push(wet);
           const pan = context.createStereoPanner();
           pan.pan.value = voice.pan;
           compressor.connect(delay).connect(wet).connect(pan).connect(level);
           nodes.push(delay, drift, depth, wet, pan);
         }
       }
+      applyStrength = () => {
+        const amount = strength / 100;
+        const time = context.currentTime;
+        tone.gain.setTargetAtTime(profile.toneDb * amount, time, 0.015);
+        presence.gain.setTargetAtTime(profile.presenceDb * amount, time, 0.015);
+        compressor.threshold.setTargetAtTime(profile.threshold - (amount - 1) * 6, time, 0.015);
+        compressor.ratio.setTargetAtTime(1 + (profile.ratio - 1) * amount, time, 0.015);
+        for (const tap of choirTaps) tap.gain.setTargetAtTime(0.22 + (amount - 1) * 0.13, time, 0.015);
+      };
+      applyStrength();
     }
 
     input.connect(first);
     return {
       level,
+      applyStrength,
       stop: () => {
         input.disconnect(first);
         oscillators.forEach(oscillator => oscillator.stop());
@@ -102,7 +117,12 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
   return {
     input,
     output,
-    setPreset: (next: AudioInputPreset) => {
+    setPreset: (next: AudioInputPreset, value?: number) => {
+      const nextStrength = normalizeEffectStrength(value);
+      if (strength !== nextStrength) {
+        strength = nextStrength;
+        for (const path of paths.values()) path.applyStrength();
+      }
       if (next === preset) return;
       const now = context.currentTime;
       const end = now + fadeSeconds;

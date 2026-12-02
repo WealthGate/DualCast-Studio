@@ -5,9 +5,17 @@ export type ProgramEqualizerSettings = {
   highGainDb: number;
 };
 
-export type ProgramDynamics = "off" | "glue" | "master";
+export type ProgramDynamics = "off" | "glue" | "master" | "both";
 export const normalizeProgramDynamics = (value: unknown): ProgramDynamics =>
-  value === "glue" || value === "master" ? value : "off";
+  value === "glue" || value === "master" || value === "both" ? value : "off";
+
+export const maxEffectStrength = 200;
+export const normalizeEffectStrength = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.max(100, Math.min(maxEffectStrength, Math.round(value / 5) * 5)) : 100;
+
+export const normalizeAudioSyncMs = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(250, Math.round(value / 5) * 5)) : 0;
 
 export const defaultProgramEqualizer: ProgramEqualizerSettings = {
   enabled: false,
@@ -43,6 +51,7 @@ export type AudioInputLine = {
   gain: number;
   muted: boolean;
   preset: AudioInputPreset;
+  effectStrength?: number;
 };
 
 export const maxAudioInputChannels = 8;
@@ -68,7 +77,8 @@ export const normalizeAudioInputLines = (value: unknown): AudioInputLine[] => {
       channel: normalizeAudioInputChannel(raw.channel),
       gain: typeof raw.gain === "number" && Number.isFinite(raw.gain) ? Math.min(2, Math.max(0, raw.gain)) : 1,
       muted: raw.muted === true,
-      preset: normalizeAudioInputPreset(raw.preset)
+      preset: normalizeAudioInputPreset(raw.preset),
+      ...(typeof raw.effectStrength === "number" ? { effectStrength: normalizeEffectStrength(raw.effectStrength) } : {})
     });
   }
   return [...lines.values()];

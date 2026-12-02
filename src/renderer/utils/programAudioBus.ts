@@ -2,7 +2,7 @@ import { createStereoProgramOutput, setProgramChannelMode } from "./audioChannel
 import { createProgramAudioMonitor } from "./audioMonitoring";
 import { createProgramEqualizer } from "./programEqualizer";
 import { AudioMeterSnapshot } from "../audioMeterBus";
-import { AudioInputPreset, maxAudioInputChannels } from "../../shared/programAudio";
+import { AudioInputPreset, maxAudioInputChannels, normalizeAudioSyncMs } from "../../shared/programAudio";
 import { createAudioInputEffect } from "./audioInputEffects";
 import { createProgramDynamics } from "./programDynamics";
 
@@ -12,6 +12,7 @@ export type ProgramAudioSource = {
   gain: number;
   channel?: number | null;
   preset?: AudioInputPreset;
+  effectStrength?: number;
 };
 
 const gainValue = (value: number) => Number.isFinite(value) ? Math.min(2, Math.max(0, value)) : 1;
@@ -67,9 +68,11 @@ export const createProgramAudioBus = () => {
   const dynamics = createProgramDynamics(context, masterGain);
   const output = createStereoProgramOutput(context, dynamics.output);
   let pluginNode: AudioNode | null = null;
-  output.connect(destination);
+  const audioSyncDelay = context.createDelay(0.25);
+  output.connect(audioSyncDelay);
+  audioSyncDelay.connect(destination);
   const monitorDelay = context.createDelay(0.25);
-  output.connect(monitorDelay);
+  audioSyncDelay.connect(monitorDelay);
   const monitor = createProgramAudioMonitor(context, monitorDelay, false, 0);
   const masterMeter = createMeter(context, output, 2);
   const mediaNodes = new WeakMap<HTMLMediaElement, MediaElementAudioSourceNode>();
@@ -117,9 +120,12 @@ export const createProgramAudioBus = () => {
   resume();
   return {
     context, destination, masterGain, output, monitor, equalizer, dynamics, pluginInput,
+    setAudioSync: (milliseconds: number | undefined) => {
+      audioSyncDelay.delayTime.setTargetAtTime(normalizeAudioSyncMs(milliseconds) / 1000, context.currentTime, 0.02);
+    },
     setMonitorPictureLatency: (milliseconds: number) => {
       const audioLatency = (context.baseLatency || 0) + (context.outputLatency || 0);
-      const seconds = Math.max(0, Math.min(0.25, milliseconds / 1000 - audioLatency));
+      const seconds = Math.max(0, Math.min(0.25, milliseconds / 1000 - audioLatency - audioSyncDelay.delayTime.value));
       monitorDelay.delayTime.setTargetAtTime(seconds, context.currentTime, 0.25);
     },
     setMasterGain: (value: number) => setGain(masterGain, value, context.currentTime),
@@ -191,7 +197,7 @@ export const createProgramAudioBus = () => {
           const gain = context.createGain();
           const insertInput = context.createGain();
           const insert = sourceInserts.get(entry.id);
-          const effect = entry.preset && createAudioInputEffect(context, entry.preset);
+          const effect = entry.preset && createAudioInputEffect(context, entry.preset, entry.effectStrength);
           gain.gain.value = targetGain;
           routeInput.connect(effect?.input ?? insertInput, (channel ?? 1) - 1);
           effect?.output.connect(insertInput);
@@ -206,7 +212,7 @@ export const createProgramAudioBus = () => {
         if (route.targetGain !== targetGain) setGain(route.gain, targetGain, context.currentTime);
         route.targetGain = targetGain;
         route.meterChannels = meterChannels;
-        if (entry.preset) route.effect?.setPreset(entry.preset);
+        if (entry.preset) route.effect?.setPreset(entry.preset, entry.effectStrength);
       }
       Array.from(routes.keys()).filter(id => !active.has(id)).forEach(removeRoute);
       resume();

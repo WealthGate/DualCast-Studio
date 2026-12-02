@@ -27,7 +27,7 @@ import { normalizeStudioState } from "../../src/shared/settings";
 import { normalizeServiceSchedules } from "../../src/shared/serviceSchedules";
 import { normalizeVideoResolution } from "../../src/shared/recording";
 import {
-  defaultProgramEqualizer, normalizeProgramEqualizer, normalizeProgramDynamics,
+  defaultProgramEqualizer, normalizeProgramEqualizer, normalizeProgramDynamics, normalizeEffectStrength, normalizeAudioSyncMs,
   normalizeAudioInputChannel, normalizeAudioInputLines, normalizeAudioInputPreset
 } from "../../src/shared/programAudio";
 
@@ -130,9 +130,13 @@ const createStore = () => {
       microphoneMuted: false,
       microphoneChannel: null,
       microphonePreset: "clean",
+      microphoneEffectStrength: 100,
       audioInputLines: [],
       audioEqualizer: defaultProgramEqualizer,
       audioDynamics: "off",
+      glueStrength: 100,
+      masterStrength: 100,
+      audioSyncMs: 0,
       lastDisplayId: null,
       streamRtmpUrl: "",
       streamPreset: "medium",
@@ -173,9 +177,13 @@ const createStore = () => {
       microphoneMuted: { type: "boolean" },
       microphoneChannel: { type: ["number", "null"] },
       microphonePreset: { type: "string" },
+      microphoneEffectStrength: { type: "number" },
       audioInputLines: { type: "array" },
       audioEqualizer: { type: "object" },
       audioDynamics: { type: "string" },
+      glueStrength: { type: "number" },
+      masterStrength: { type: "number" },
+      audioSyncMs: { type: "number" },
       lastDisplayId: { type: ["string", "null"] },
       streamRtmpUrl: { type: "string" },
       streamPreset: { type: "string" },
@@ -344,9 +352,13 @@ export const getSettings = (): Settings => {
     microphoneMuted: stored.microphoneMuted === true,
     microphoneChannel: normalizeAudioInputChannel(stored.microphoneChannel),
     microphonePreset: normalizeAudioInputPreset(stored.microphonePreset),
+    microphoneEffectStrength: normalizeEffectStrength(stored.microphoneEffectStrength),
     audioInputLines: normalizeAudioInputLines(stored.audioInputLines),
     audioEqualizer: normalizeProgramEqualizer(stored.audioEqualizer),
     audioDynamics: normalizeProgramDynamics(stored.audioDynamics),
+    glueStrength: normalizeEffectStrength(stored.glueStrength),
+    masterStrength: normalizeEffectStrength(stored.masterStrength),
+    audioSyncMs: normalizeAudioSyncMs(stored.audioSyncMs),
     sanctuaryDisplay: normalizeSanctuaryDisplay(stored.sanctuaryDisplay),
     displayBackgrounds: normalizeDisplayBackgrounds(stored.displayBackgrounds),
     audioChannelMode: stored.audioChannelMode === "mono" ? "mono" : "stereo",
@@ -370,9 +382,13 @@ export const sanitizeSettingsUpdate = (update: SettingsUpdate): SettingsUpdate =
   const sanitized: SettingsUpdate = {};
   if (update.audioEqualizer !== undefined) sanitized.audioEqualizer = normalizeProgramEqualizer(update.audioEqualizer);
   if (update.audioDynamics !== undefined) sanitized.audioDynamics = normalizeProgramDynamics(update.audioDynamics);
+  if (update.glueStrength !== undefined) sanitized.glueStrength = normalizeEffectStrength(update.glueStrength);
+  if (update.masterStrength !== undefined) sanitized.masterStrength = normalizeEffectStrength(update.masterStrength);
+  if (update.audioSyncMs !== undefined) sanitized.audioSyncMs = normalizeAudioSyncMs(update.audioSyncMs);
   if (typeof update.microphoneMuted === "boolean") sanitized.microphoneMuted = update.microphoneMuted;
   if (update.microphoneChannel !== undefined) sanitized.microphoneChannel = normalizeAudioInputChannel(update.microphoneChannel);
   if (update.microphonePreset !== undefined) sanitized.microphonePreset = normalizeAudioInputPreset(update.microphonePreset);
+  if (update.microphoneEffectStrength !== undefined) sanitized.microphoneEffectStrength = normalizeEffectStrength(update.microphoneEffectStrength);
   if (update.audioInputLines !== undefined) sanitized.audioInputLines = normalizeAudioInputLines(update.audioInputLines);
   if (Array.isArray(update.serviceSchedules)) sanitized.serviceSchedules = normalizeServiceSchedules(update.serviceSchedules);
   if (typeof update.streamPassthrough === "boolean") sanitized.streamPassthrough = update.streamPassthrough;

@@ -651,14 +651,10 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   }, [setProgramAudioStream]);
 
   const audioProgram = isFrozen || isCutToBlack ? requestedProgram : onAir ?? requestedProgram;
-  const monitorFilePicture = isProjecting && hasMirroredScreens && projectionVideoConnected &&
-    isProgramAudioMonitoring && !isCutToBlack && !isFrozen && settings.audioMode === "system" &&
-    audioProgram.scene?.sourceIds.some(id => {
-      const source = audioProgram.sources[id];
-      return source?.type === "video" && source.enabled && source.audioEnabled && !source.media?.paused;
-    });
+  const syncMonitorToDisplay = isProjecting && hasMirroredScreens && projectionVideoConnected &&
+    isProgramAudioMonitoring && !isCutToBlack && !isFrozen;
   useEffect(() => {
-    if (!monitorFilePicture) return;
+    if (!syncMonitorToDisplay) return;
     const samples = new Map<number, { at: number; latency: number }>();
     const apply = () => {
       const now = performance.now();
@@ -676,7 +672,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     });
     const timer = window.setInterval(apply, 500);
     return () => { off(); window.clearInterval(timer); programAudioBusRef.current?.setMonitorPictureLatency(0); };
-  }, [monitorFilePicture]);
+  }, [syncMonitorToDisplay]);
   useEffect(() => {
     const bus = programAudioBusRef.current;
     if (!bus) return;
@@ -708,7 +704,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       const stream = source.type === "display" || source.type === "window"
         ? media?.stream
         : media?.audioEl ?? media?.videoEl;
-      if (stream) audioSources.push({ stream, id: sourceMeterId(source.id), gain: source.volume ?? 1, preset: source.audioPreset });
+      if (stream) audioSources.push({ stream, id: sourceMeterId(source.id), gain: source.volume ?? 1, preset: source.audioPreset, effectStrength: source.audioEffectStrength });
     });
 
     if (includeMicrophone) {
@@ -719,13 +715,14 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
         stream: primary,
         channel: settings.microphoneChannel,
         gain: settings.microphoneMuted ? 0 : settings.microphoneGain ?? 1,
-        preset: settings.microphoneMuted ? "clean" : settings.microphonePreset ?? "clean"
+        preset: settings.microphoneMuted ? "clean" : settings.microphonePreset ?? "clean",
+        effectStrength: settings.microphoneEffectStrength
       });
       for (const line of settings.audioInputLines ?? []) {
         const stream = pool?.streamFor(line.deviceId);
         if (stream) audioSources.push({
           id: audioInputMeterId(line.id), stream, channel: line.channel,
-          gain: line.muted ? 0 : line.gain, preset: line.muted ? "clean" : line.preset
+          gain: line.muted ? 0 : line.gain, preset: line.muted ? "clean" : line.preset, effectStrength: line.effectStrength
         });
       }
     }
@@ -741,6 +738,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     settings.microphoneMuted,
     settings.microphoneChannel,
     settings.microphonePreset,
+    settings.microphoneEffectStrength,
     settings.audioInputLines,
     setProgramAudioStream,
     sources
@@ -755,8 +753,12 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   }, [settings.audioEqualizer]);
 
   useEffect(() => {
-    programAudioBusRef.current?.dynamics.update(settings.audioDynamics);
-  }, [settings.audioDynamics]);
+    programAudioBusRef.current?.dynamics.update(settings.audioDynamics, settings.glueStrength, settings.masterStrength);
+  }, [settings.audioDynamics, settings.glueStrength, settings.masterStrength]);
+
+  useEffect(() => {
+    programAudioBusRef.current?.setAudioSync(settings.audioSyncMs);
+  }, [settings.audioSyncMs]);
 
   useEffect(() => {
     if (programMixGainRef.current) setProgramChannelMode(programMixGainRef.current, settings.audioChannelMode ?? "stereo");

@@ -103,11 +103,19 @@ module.exports = async function verifyStudioUsability(window) {
     const layout = document.querySelector('[aria-label="Vertical mixer layout"]');
     layout.click();
     await until(() => layout.getAttribute('aria-pressed') === 'true' && document.querySelector('.mixer-vertical'), 'Mixer did not switch to vertical');
+    const masterStrip = document.querySelector('.mixer-master').getBoundingClientRect();
+    const inputStrip = document.querySelector('.mixer-input-line').getBoundingClientRect();
+    assert(inputStrip.left > masterStrip.left && Math.abs(inputStrip.top-masterStrip.top)<8, 'Master and input are not side by side');
     layout.click();
     await until(() => document.querySelector('.mixer-horizontal'), 'Mixer did not switch to horizontal');
-    for (const [label, mode] of [['Glue', 'glue'], ['Master', 'master'], ['Master', 'off']]) {
+    for (const [label, mode] of [['Glue', 'glue'], ['Master', 'both'], ['Glue', 'master'], ['Master', 'off']]) {
       button(label, document.querySelector('.mixer-master-effects')).click();
       await until(() => store.getState().settings.audioDynamics === mode, 'Program dynamics did not switch to ' + mode);
+      if (mode === 'both') {
+        document.querySelector('[aria-label="Increase Glue effect strength by 5 percent"]').click();
+        await until(() => store.getState().settings.glueStrength === 105, 'Glue strength did not advance by 5%');
+        assert(document.querySelector('[aria-label="Master effect strength"] output').textContent === '100%', 'Glue affected Master strength');
+      }
     }
     document.querySelector('.program-body').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 45 }));
     const displayMenu = await until(() => document.querySelector('.program-display-menu'), 'Program display menu did not open');

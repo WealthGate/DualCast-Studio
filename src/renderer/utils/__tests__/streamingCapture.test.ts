@@ -31,17 +31,19 @@ describe("streaming capture", () => {
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-  it("seeds initial frame cadence so immediate callbacks cannot collide in the browser timestamp time base", () => {
+  it("starts at the first Program frame without publishing a second startup picture", () => {
     vi.useFakeTimers();
     const requestFrame = vi.fn();
     const stream = { getVideoTracks: () => [{ requestFrame }], getTracks: () => [{ stop: vi.fn() }] };
     vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: vi.fn() }), captureStream: () => stream }) });
     const source = { width: 320, height: 180 } as HTMLCanvasElement;
     const capture = createStreamingCapture(source, "low", 30);
+    expect(requestFrame).not.toHaveBeenCalled();
+    const first = performance.now() + 3;
+    publishCanvasFrame(source, first);
+    publishCanvasFrame(source, first + 0.2);
     expect(requestFrame).toHaveBeenCalledOnce();
-    publishCanvasFrame(source, performance.now() + .2);
-    expect(requestFrame).toHaveBeenCalledOnce();
-    publishCanvasFrame(source, performance.now() + 1000 / 30);
+    publishCanvasFrame(source, first + 1000 / 30);
     expect(requestFrame).toHaveBeenCalledTimes(2);
     capture.stop();
   });
