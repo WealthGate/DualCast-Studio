@@ -55,7 +55,18 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
       compressor.ratio.value = profile.ratio;
       compressor.attack.value = profile.attack;
       compressor.release.value = profile.release;
-      presence.connect(compressor);
+      if (preset === "radio" || preset === "vocal") {
+        // Soften close-mic sibilance while retaining the presence boost below it.
+        const sibilance = context.createBiquadFilter();
+        sibilance.type = "peaking";
+        sibilance.frequency.value = 8200;
+        sibilance.Q.value = 1.5;
+        sibilance.gain.value = -3;
+        presence.connect(sibilance).connect(compressor);
+        nodes.push(sibilance);
+      } else {
+        presence.connect(compressor);
+      }
       compressor.connect(level);
       nodes.push(highpass, tone, presence, compressor);
       const choirTaps: GainNode[] = [];

@@ -108,8 +108,10 @@ module.exports = async function verifyStudioUsability(window) {
     assert(inputStrip.left > masterStrip.left && Math.abs(inputStrip.top-masterStrip.top)<8, 'Master and input are not side by side');
     layout.click();
     await until(() => document.querySelector('.mixer-horizontal'), 'Mixer did not switch to horizontal');
-    for (const [label, mode] of [['Glue', 'glue'], ['Master', 'both'], ['Glue', 'master'], ['Master', 'off']]) {
-      button(label, document.querySelector('.mixer-master-effects')).click();
+    for (const mode of ['glue', 'both', 'master', 'off']) {
+      const dynamics = document.querySelector('[aria-label="Program mastering effect"]');
+      dynamics.value = mode;
+      dynamics.dispatchEvent(new Event('change', { bubbles: true }));
       await until(() => store.getState().settings.audioDynamics === mode, 'Program dynamics did not switch to ' + mode);
       if (mode === 'both') {
         document.querySelector('[aria-label="Increase Glue effect strength by 5 percent"]').click();

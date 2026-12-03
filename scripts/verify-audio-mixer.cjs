@@ -22,8 +22,9 @@ module.exports = async function verifyAudioMixer(window) {
     const panel = await until(() => document.querySelector('.audio-mixer-panel'), 'Audio Mixer did not open');
     const program = byLabel('Master Program audio', panel);
     const bounds = program.getBoundingClientRect();
-    assert(bounds.height >= 42 && bounds.width >= panel.clientWidth - 50, 'Program master is too small');
-    assert(getComputedStyle(panel.firstElementChild).position === 'sticky', 'Master fader is not pinned');
+    assert(bounds.height >= 24 && bounds.width >= panel.clientWidth - 50, 'Program master is too small');
+    assert(getComputedStyle(panel.querySelector('.mixer-master')).position === 'sticky', 'Master fader is not pinned');
+    assert(panel.querySelector('.mixer-meter').getBoundingClientRect().height <= 8, 'Horizontal meter is too thick');
     program.focus();
     window.checkMixer = { store, assert, until, byLabel, button, choose, panel, program };
     return { width: bounds.width, height: bounds.height };
@@ -82,7 +83,7 @@ module.exports = async function verifyAudioMixer(window) {
     }, 'Device picker did not update');
     choose(primaryDevice, 'usb-mixer');
     choose(byLabel('Primary microphone channel', primary), '1');
-    button('Radio Gold', primary).click();
+    choose(byLabel('Primary microphone effect', primary), 'radio');
     button('Add input line', panel).click();
     const second = await until(() => byLabel('Input 2', panel), 'Adding a second line did not show it');
     assert(byLabel('Mute Input 2', second).getAttribute('aria-pressed') === 'true', 'A new line went live before setup');
@@ -94,7 +95,7 @@ module.exports = async function verifyAudioMixer(window) {
     await until(() => byLabel('Keyboard', panel), 'Input name did not save');
     choose(byLabel('Keyboard device', second), 'usb-mixer');
     choose(byLabel('Keyboard channel', second), '2');
-    button('Choir', second).click();
+    choose(byLabel('Keyboard effect', second), 'choir');
     byLabel('Mute Keyboard', second).click();
     const mode = panel.querySelector('.mixer-routing select');
     choose(mode, 'both');
@@ -102,8 +103,8 @@ module.exports = async function verifyAudioMixer(window) {
     await until(() => parseFloat(second.querySelector('.meter-left').style.width) > 55, 'Instrument level did not reach Program');
     assert(primary.querySelector('.meter-left').style.width !== '0%', 'Primary signal did not reach the mixer');
     assert(captures.length === 1 && captures[0].deviceId.exact === 'usb-mixer', 'The same interface opened more than once');
-    assert(button('Radio Gold', primary).getAttribute('aria-pressed') === 'true' &&
-      button('Choir', second).getAttribute('aria-pressed') === 'true', 'Input presets were not independent');
+    assert(byLabel('Primary microphone effect', primary).value === 'radio' &&
+      byLabel('Keyboard effect', second).value === 'choir', 'Input presets were not independent');
     byLabel('Mute Keyboard', second).click();
     await until(() => parseFloat(second.querySelector('.meter-left').style.width) === 0, 'Mute did not silence Keyboard');
     assert(captures.length === 1 && parseFloat(primary.querySelector('.meter-left').style.width) > 55, 'Keyboard mute disrupted the mic');
@@ -114,6 +115,25 @@ module.exports = async function verifyAudioMixer(window) {
     byLabel('Float Audio Mixer').click();
     const floating = await until(() => byLabel('Floating Audio Mixer'), 'Audio Mixer could not float');
     assert(floating.contains(panel) && panel.scrollWidth <= panel.clientWidth + 2, 'Mixer layout overflowed or remounted in a floating dock');
+    const previousWidth = panel.style.width;
+    const layout = byLabel('Vertical mixer layout', panel);
+    for (const vertical of [false, true]) {
+      if (vertical) layout.click();
+      await until(() => layout.getAttribute('aria-pressed') === String(vertical), 'Layout did not change');
+      for (const width of [280, 720]) {
+        panel.style.width = width + 'px';
+        const strips = panel.querySelector('.mixer-strips');
+        assert(panel.scrollWidth <= panel.clientWidth + 2 && strips.scrollWidth <= strips.clientWidth + 2,
+          'Mixer overflow at ' + width + 'px');
+        const first = primary.getBoundingClientRect(), next = second.getBoundingClientRect();
+        assert(width === 280 ? next.top >= first.bottom : Math.abs(next.top - first.top) < 2,
+          'Input strips did not wrap to fit ' + width + 'px');
+        const meter = primary.querySelector('.mixer-meter').getBoundingClientRect();
+        assert((vertical ? meter.width : meter.height) <= 8, 'Meter exceeded 8px');
+      }
+    }
+    layout.click();
+    panel.style.width = previousWidth;
     byLabel('Dock Audio Mixer').click();
     if (!second.querySelector('details').open) second.querySelector('summary').click();
     byLabel('Remove Keyboard', second).click();

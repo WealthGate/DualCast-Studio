@@ -66,7 +66,7 @@ if (!process.versions.electron) {
           source.buffer = context.createBuffer(1,rate,rate);
           const data = source.buffer.getChannelData(0);
           for(let i=0;i<rate;i++) {
-            data[i] = [35,165,245,280,2500,2650,2900,3300,3700].reduce((sum,f) => sum + 0.01*Math.sin(2*Math.PI*f*i/rate), 0);
+            data[i] = [35,165,245,280,2500,2650,2900,3300,3700,8200].reduce((sum,f) => sum + 0.01*Math.sin(2*Math.PI*f*i/rate), 0);
           }
           const effect = createAudioInputEffect(context,preset,strength);
           source.connect(effect.input);effect.output.connect(context.destination);source.start();
@@ -92,6 +92,9 @@ if (!process.versions.electron) {
           else assert(20*Math.log10(amplitude(rendered,2900)/amplitude(clean,2900)) < -2,'Strings did not tame upper mids');
         }
         const change = (buffer,f) => 20*Math.log10(amplitude(buffer,f)/amplitude(clean,f));
+        for (const rendered of [radio, vocal]) {
+          assert(change(rendered,3300) - change(rendered,8200) > 4, 'Vocal sibilance was too strong relative to presence');
+        }
         const width = buffer => {
           const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
           let power = 0;

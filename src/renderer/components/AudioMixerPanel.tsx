@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AudioMode, Source } from "../../shared/types";
 import {
   AudioInputLine, AudioInputPreset, audioInputMeterId, audioInputPresets, maxAdditionalAudioInputs, maxAudioInputChannels,
-  maxEffectStrength, normalizeEffectStrength
+  ProgramDynamics, maxEffectStrength, normalizeEffectStrength
 } from "../../shared/programAudio";
 import { useAudioMeterLevels } from "../audioMeterBus";
 import { useAppStore } from "../store/useAppStore";
@@ -36,6 +36,15 @@ const InputStatus: React.FC<{ id: string; wholeDevice: boolean }> = ({ id, whole
 
 const presets = Object.entries(audioInputPresets) as [AudioInputPreset, (typeof audioInputPresets)[AudioInputPreset]][];
 const inputChannels = Array.from({ length: maxAudioInputChannels }, (_, index) => index + 1);
+
+const EffectSelect = ({ name, value, onChange }: {
+  name: string; value: AudioInputPreset; onChange: (preset: AudioInputPreset) => void;
+}) => (
+  <select className="mixer-scope" aria-label={`${name} effect`} title={audioInputPresets[value].description}
+    value={value} onChange={event => onChange(event.target.value as AudioInputPreset)}>
+    {presets.map(([key, preset]) => <option key={key} value={key} title={preset.description}>{preset.label}</option>)}
+  </select>
+);
 
 const EffectStrength = ({ label, value, onChange }: { label: string; value?: number; onChange: (value: number) => void }) => {
   const strength = normalizeEffectStrength(value);
@@ -84,12 +93,7 @@ const InputLineControls: React.FC<{
       </div>
       <Meter id={meterId} label={line.name} horizontal={!vertical} />
       <Fader label={`${line.name} volume`} gain={line.gain} onChange={gain => onChange({ gain })} />
-      <div role="group" aria-label={`${line.name} effect`} className="mixer-preset-buttons">
-        {presets.map(([key, preset]) => (
-          <button key={key} type="button" className="btn btn-outline" title={preset.description}
-            aria-pressed={line.preset === key} onClick={() => onChange({ preset: key })}>{preset.label}</button>
-        ))}
-      </div>
+      <EffectSelect name={line.name} value={line.preset} onChange={preset => onChange({ preset })} />
       {line.preset !== "clean" && <EffectStrength label={line.name} value={line.effectStrength} onChange={effectStrength => onChange({ effectStrength })} />}
       <button type="button" className="btn btn-outline mixer-insert-button" onClick={onVst} aria-label={`VST for ${line.name}`}>VST</button>
       {enabled && !line.muted && (issue ? <p role="alert">{issue}</p> : <InputStatus id={meterId} wholeDevice={line.channel === null} />)}
@@ -228,10 +232,6 @@ const AudioMixerPanel: React.FC = () => {
   };
   const glue = settings.audioDynamics === "glue" || settings.audioDynamics === "both";
   const master = settings.audioDynamics === "master" || settings.audioDynamics === "both";
-  const toggleDynamics = (nextGlue: boolean, nextMaster: boolean) => {
-    void saveSettings({ audioDynamics: nextGlue ? nextMaster ? "both" : "glue" : nextMaster ? "master" : "off" });
-  };
-
   return (
     <section className={`compact-dock-panel audio-mixer-panel ${vertical ? "mixer-vertical" : "mixer-horizontal"}`}>
       <div className="mixer-strip-toolbar">
@@ -253,8 +253,13 @@ const AudioMixerPanel: React.FC = () => {
           <Fader label="Master Program audio" gain={settings.masterAudioGain}
             onChange={masterAudioGain => { void saveSettings({ masterAudioGain }); }} />
           <div className="mixer-master-effects" role="group" aria-label="Program dynamics">
-            <button type="button" className="btn btn-outline" aria-pressed={glue} onClick={() => toggleDynamics(!glue, master)}>Glue</button>
-            <button type="button" className="btn btn-outline" aria-pressed={master} onClick={() => toggleDynamics(glue, !master)}>Master</button>
+            <select className="mixer-scope" aria-label="Program mastering effect" value={settings.audioDynamics ?? "off"}
+              onChange={event => void saveSettings({ audioDynamics: event.target.value as ProgramDynamics })}>
+              <option value="off">Dynamics off</option>
+              <option value="glue">Glue</option>
+              <option value="master">Master</option>
+              <option value="both">Glue + Master</option>
+            </select>
             <button type="button" className="btn btn-outline mixer-vst-jump" onClick={() => openVst("master")}>Master VST</button>
             {glue && <EffectStrength label="Glue" value={settings.glueStrength} onChange={glueStrength => void saveSettings({ glueStrength })} />}
             {master && <EffectStrength label="Master" value={settings.masterStrength} onChange={masterStrength => void saveSettings({ masterStrength })} />}
@@ -290,10 +295,8 @@ const AudioMixerPanel: React.FC = () => {
                 onChange={volume => mixSource(source.id, { volume })}
                 onCommit={saveMix} />
               <span className="mixer-value">{Math.round((source.volume ?? 1) * 100)}%</span>
-              <select aria-label={`${source.name} effect`} className="mixer-scope" value={source.audioPreset ?? "clean"}
-                onChange={event => persistSourceUpdate(source.id, { audioPreset: event.target.value as AudioInputPreset })}>
-                {presets.map(([key, preset]) => <option key={key} value={key}>{preset.label}</option>)}
-              </select>
+              <EffectSelect name={source.name} value={source.audioPreset ?? "clean"}
+                onChange={audioPreset => persistSourceUpdate(source.id, { audioPreset })} />
               {source.audioPreset && source.audioPreset !== "clean" && <EffectStrength label={source.name} value={source.audioEffectStrength}
                 onChange={audioEffectStrength => persistSourceUpdate(source.id, { audioEffectStrength })} />}
               <button type="button" className="btn btn-outline mixer-insert-button" onClick={() => openVst(source.id)} aria-label={`VST for ${source.name}`}>VST</button>
