@@ -10,6 +10,7 @@ import ProgramEqualizerControls from "./ProgramEqualizerControls";
 import AudioPluginsPanel from "./AudioPluginsPanel";
 import Meter from "./AudioMeter";
 import StreamAudioCheck from "./StreamAudioCheck";
+import StudioSlider from "./StudioSlider";
 
 const supportsAudio = (source: Source) =>
   source.type === "display" ||
@@ -55,7 +56,10 @@ const StripLevels = ({ id, name, gain, vertical, onChange, onCommit }: {
 }) => <>
   <output className="mixer-db" title="Fader gain">{gainDb(gain)}</output>
   <div className="mixer-levels">
-    <Fader label={id === "master" ? "Master Program audio" : `${name} volume`} gain={gain} onChange={onChange} onCommit={onCommit} />
+    {id === "master"
+      ? <StudioSlider min={0} max={2} step={0.05} value={gain} vertical={vertical} aria-label="Master Program audio"
+          aria-valuetext={gainDb(gain)} onChange={event => onChange(Number(event.target.value))} />
+      : <Fader label={`${name} volume`} gain={gain} onChange={onChange} onCommit={onCommit} />}
     <Meter id={id} label={name} horizontal={!vertical} />
     {vertical && <span className="mixer-db-scale" aria-hidden="true">{[0, -12, -24, -36, -48, -60].map(db => <span key={db}>{db}</span>)}</span>}
   </div>

@@ -1,6 +1,7 @@
 import React from "react";
 import { defaultProgramEqualizer, normalizeProgramEqualizer, ProgramEqualizerSettings } from "../../shared/programAudio";
 import { useAppStore } from "../store/useAppStore";
+import StudioSlider from "./StudioSlider";
 import "./programEqualizer.css";
 
 const bands = [
@@ -29,11 +30,10 @@ const ProgramEqualizerControls: React.FC = () => {
         {bands.map(band => (
           <label key={band.key}>
             <span>{band.label} <small>{band.frequency}</small></span>
-            <select value={eq[band.key]} disabled={!eq.enabled} aria-label={`Program equalizer ${band.label.toLowerCase()}`}
-              onChange={event => update({ [band.key]: Number(event.target.value) })}>
-              {[...new Set([...Array.from({ length: 49 }, (_, i) => i / 2 - 12), eq[band.key]])].sort((a, b) => a - b).map(db =>
-                <option key={db} value={db}>{db > 0 ? "+" : ""}{db} dB</option>)}
-            </select>
+            <StudioSlider min={-12} max={12} step={0.5} value={eq[band.key]} disabled={!eq.enabled}
+              aria-label={`Program equalizer ${band.label.toLowerCase()}`} aria-valuetext={`${eq[band.key]} decibels`}
+              onChange={event => update({ [band.key]: Number(event.target.value) })} />
+            <output>{eq[band.key] > 0 ? "+" : ""}{eq[band.key].toFixed(1)} dB</output>
           </label>
         ))}
       </div>

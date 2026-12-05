@@ -24,6 +24,12 @@ module.exports = async function verifyAudioMixer(window) {
     const bounds = program.getBoundingClientRect();
     assert(panel.classList.contains('mixer-vertical') && bounds.height >= 80 && bounds.width >= 24, 'Missing compact vertical fader');
     assert(!panel.querySelector(':popover-open'), 'Mixer settings should start closed');
+    byLabel('Program Master settings', panel).click();
+    const bass = byLabel('Program equalizer bass', panel);
+    assert(bass.type === 'range' && bass.className === program.className, 'Master and EQ faders must share the slider design');
+    assert(program.style.getPropertyValue('--slider-fill') === '50%' && bass.style.getPropertyValue('--slider-fill') === '50%',
+      'The track fill should start at unity gain and flat EQ');
+    byLabel('Program Master settings', panel).click();
     assert(panel.querySelector('.mixer-meter').getBoundingClientRect().width <= 8, 'Vertical meter is too thick');
     program.focus();
     window.checkMixer = { store, assert, until, byLabel, button, choose, panel, program };
@@ -34,6 +40,7 @@ module.exports = async function verifyAudioMixer(window) {
   const result = await window.webContents.executeJavaScript(`(async () => {
     const { store, assert, until, byLabel, button, choose, panel, program } = window.checkMixer;
     await until(() => Number(program.value) > 1, 'Master fader did not respond to Up Arrow');
+    assert(parseFloat(program.style.getPropertyValue('--slider-fill')) > 50, 'Fader track did not follow the master gain');
     const originalTrack = (await until(() => store.getState().programAudioStream, 'Program audio missing')).getAudioTracks()[0];
     const source = { id: 'tone', name: 'Scene tone', type: 'audio', enabled: true, audioEnabled: false,
       rect: {x:0,y:0,width:100,height:100}, data: { url: ${JSON.stringify('/@fs/' + toneFile.replace(/\\/g, '/'))}, loop: true } };
