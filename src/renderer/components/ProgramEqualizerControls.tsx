@@ -18,8 +18,10 @@ const ProgramEqualizerControls: React.FC = () => {
     <section className="program-equalizer" aria-label="Program audio equalizer">
       <div className="program-equalizer-heading">
         <strong>Program Equalizer</strong>
-        <button type="button" className="btn btn-outline" aria-pressed={eq.enabled}
-          onClick={() => update({ enabled: !eq.enabled })}>{eq.enabled ? "EQ on" : "EQ bypassed"}</button>
+        <select aria-label="Program equalizer mode" value={eq.enabled ? "on" : "off"}
+          onChange={event => update({ enabled: event.target.value === "on" })}>
+          <option value="off">EQ bypassed</option><option value="on">EQ on</option>
+        </select>
         <button type="button" className="btn btn-outline"
           onClick={() => update({ ...defaultProgramEqualizer, enabled: eq.enabled })}>Reset flat</button>
       </div>
@@ -27,10 +29,11 @@ const ProgramEqualizerControls: React.FC = () => {
         {bands.map(band => (
           <label key={band.key}>
             <span>{band.label} <small>{band.frequency}</small></span>
-            <input type="range" min={-12} max={12} step={0.5} value={eq[band.key]} disabled={!eq.enabled}
-              aria-label={`Program equalizer ${band.label.toLowerCase()}`} aria-valuetext={`${eq[band.key]} decibels`}
-              onChange={event => update({ [band.key]: Number(event.target.value) })} />
-            <output>{eq[band.key] > 0 ? "+" : ""}{eq[band.key].toFixed(1)} dB</output>
+            <select value={eq[band.key]} disabled={!eq.enabled} aria-label={`Program equalizer ${band.label.toLowerCase()}`}
+              onChange={event => update({ [band.key]: Number(event.target.value) })}>
+              {[...new Set([...Array.from({ length: 49 }, (_, i) => i / 2 - 12), eq[band.key]])].sort((a, b) => a - b).map(db =>
+                <option key={db} value={db}>{db > 0 ? "+" : ""}{db} dB</option>)}
+            </select>
           </label>
         ))}
       </div>

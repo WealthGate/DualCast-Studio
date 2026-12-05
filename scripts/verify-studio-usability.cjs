@@ -98,25 +98,30 @@ module.exports = async function verifyStudioUsability(window) {
     finder = await start('');
     button('Audio Mixer', finder).click();
     await until(() => !modal(), 'Audio mixer shortcut did not close Finder');
-    (await until(() => button('Master VST'), 'Master VST shortcut is missing')).click();
-    assert(document.activeElement?.getAttribute('aria-label') === 'VST effects', 'VST shortcut did not focus the insert');
-    const layout = document.querySelector('[aria-label="Vertical mixer layout"]');
-    layout.click();
-    await until(() => layout.getAttribute('aria-pressed') === 'true' && document.querySelector('.mixer-vertical'), 'Mixer did not switch to vertical');
+    const openSettings = label => document.querySelector('button[aria-label="'+label+'"]').click();
+    openSettings('Program Master settings');
+    button('Master VST').click();
+    assert(document.activeElement?.getAttribute('aria-label') === 'VST channel', 'VST shortcut did not focus the insert');
     const masterStrip = document.querySelector('.mixer-master').getBoundingClientRect();
     const inputStrip = document.querySelector('.mixer-input-line').getBoundingClientRect();
     assert(inputStrip.left > masterStrip.left && Math.abs(inputStrip.top-masterStrip.top)<8, 'Master and input are not side by side');
-    layout.click();
+    openSettings('Mixer settings');
+    const layout = document.querySelector('[aria-label="Mixer layout"]');
+    layout.value = 'horizontal';
+    layout.dispatchEvent(new Event('change', { bubbles: true }));
     await until(() => document.querySelector('.mixer-horizontal'), 'Mixer did not switch to horizontal');
+    openSettings('Program Master settings');
     for (const mode of ['glue', 'both', 'master', 'off']) {
       const dynamics = document.querySelector('[aria-label="Program mastering effect"]');
       dynamics.value = mode;
       dynamics.dispatchEvent(new Event('change', { bubbles: true }));
       await until(() => store.getState().settings.audioDynamics === mode, 'Program dynamics did not switch to ' + mode);
       if (mode === 'both') {
-        document.querySelector('[aria-label="Increase Glue effect strength by 5 percent"]').click();
+        const glue = document.querySelector('[aria-label="Glue effect strength"]');
+        glue.value = '105';
+        glue.dispatchEvent(new Event('change', {bubbles:true}));
         await until(() => store.getState().settings.glueStrength === 105, 'Glue strength did not advance by 5%');
-        assert(document.querySelector('[aria-label="Master effect strength"] output').textContent === '100%', 'Glue affected Master strength');
+        assert(document.querySelector('[aria-label="Master effect strength"]').value === '100', 'Glue affected Master strength');
       }
     }
     document.querySelector('.program-body').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 45 }));

@@ -164,7 +164,7 @@ export const createProgramAudioBus = () => {
         const availableChannels = track?.getSettings().channelCount;
         if (channel && channel > (availableChannels ?? 1)) continue;
         const channels = channel || availableChannels === 1 ? 1 : 2;
-        const meterChannels = entry.preset === "choir" ? 2 : channels;
+        const meterChannels = entry.preset === "choir" || entry.preset === "plate" ? 2 : channels;
         const targetGain = gainValue(entry.gain);
         active.add(entry.id);
         let route = routes.get(entry.id);

@@ -3,15 +3,41 @@ import { AudioInputPreset, normalizeEffectStrength } from "../../shared/programA
 const fadeSeconds = 0.02;
 // Chromium's compressor adds makeup gain. Match preset loudness before the
 // operator's fader and leave headroom for the two summed Choir taps.
-const presetTrim: Record<AudioInputPreset, number> = { clean: 1, radio: 0.51, vocal: 0.65, choir: 0.68, drums: 0.75, piano: 0.83, strings: 0.84 };
+const presetTrim: Record<AudioInputPreset, number> = { clean: 1, radio: 0.51, vocal: 0.65, plate: 0.61, tape: 0.83, choir: 0.68, drums: 0.75, piano: 0.83, strings: 0.84 };
 const profiles = {
   radio:   { cutoff: 75, toneHz: 165, toneDb: 3, presenceHz: 2650, presenceDb: 4, threshold: -22, ratio: 3.5, attack: 0.004, release: 0.12 },
   vocal:   { cutoff: 85, toneHz: 300, toneDb: -3.5, presenceHz: 3200, presenceDb: 3.8, threshold: -21, ratio: 3, attack: 0.009, release: 0.13 },
+  plate:   { cutoff: 85, toneHz: 310, toneDb: -3, presenceHz: 2900, presenceDb: 3.5, threshold: -20, ratio: 2.8, attack: 0.012, release: 0.15 },
+  tape:    { cutoff: 30, toneHz: 180, toneDb: 1.6, presenceHz: 3700, presenceDb: -1.3, threshold: -16, ratio: 1.6, attack: 0.022, release: 0.14 },
   choir:   { cutoff: 70, toneHz: 320, toneDb: -3, presenceHz: 2800, presenceDb: 2.2, threshold: -19, ratio: 2.2, attack: 0.018, release: 0.20 },
   drums:   { cutoff: 30, toneHz: 245, toneDb: -4, presenceHz: 3700, presenceDb: 3.5, threshold: -21, ratio: 3, attack: 0.024, release: 0.085 },
   piano:   { cutoff: 35, toneHz: 230, toneDb: -3, presenceHz: 2500, presenceDb: 2.6, threshold: -17, ratio: 1.7, attack: 0.025, release: 0.16 },
   strings: { cutoff: 50, toneHz: 335, toneDb: -3, presenceHz: 2900, presenceDb: -3.6, threshold: -18, ratio: 1.8, attack: 0.024, release: 0.22 }
 };
+
+const saturationCurve = Float32Array.from({ length: 4097 }, (_, index) => Math.tanh(2 * (index / 2048 - 1)));
+const plateImpulses = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+function plateImpulse(context: BaseAudioContext) {
+  const cached = plateImpulses.get(context);
+  if (cached) return cached;
+  const rate = context.sampleRate;
+  const impulse = context.createBuffer(2, Math.ceil(rate * 1.25), rate);
+  // Independent diffuse tails with a short pre-delay leave consonants clear.
+  let seed = 3491;
+  for (let channel = 0; channel < 2; channel++) {
+    const samples = impulse.getChannelData(channel);
+    let filtered = 0;
+    const start = Math.round(rate * (0.021 + channel * 0.003));
+    for (let i = start; i < samples.length; i++) {
+      seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+      filtered = 0.55 * filtered + 0.45 * (seed / 2147483648 - 1);
+      samples[i] = filtered * Math.exp(-6 * (i - start) / rate);
+    }
+  }
+  plateImpulses.set(context, impulse);
+  return impulse;
+}
 
 export const createAudioInputEffect = (context: BaseAudioContext, initialPreset: AudioInputPreset, initialStrength?: number) => {
   const input = context.createGain();
@@ -67,7 +93,26 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
       } else {
         presence.connect(compressor);
       }
-      compressor.connect(level);
+      const drive = preset === "tape" ? context.createGain() : null;
+      if (drive) {
+        const saturation = context.createWaveShaper();
+        saturation.curve = saturationCurve;
+        saturation.oversample = "4x";
+        const trim = context.createGain();
+        trim.gain.value = 0.5;
+        compressor.connect(drive).connect(saturation).connect(trim).connect(level);
+        nodes.push(drive, saturation, trim);
+      } else {
+        compressor.connect(level);
+      }
+      const plateReturn = preset === "plate" ? context.createGain() : null;
+      if (plateReturn) {
+        const reverb = context.createConvolver();
+        reverb.buffer = plateImpulse(context);
+        plateReturn.gain.value = 0.26;
+        compressor.connect(reverb).connect(plateReturn).connect(level);
+        nodes.push(reverb, plateReturn);
+      }
       nodes.push(highpass, tone, presence, compressor);
       const choirTaps: GainNode[] = [];
 
@@ -100,6 +145,8 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
       applyStrength = () => {
         const amount = strength / 100;
         const time = context.currentTime;
+        drive?.gain.setTargetAtTime(amount, time, 0.015);
+        plateReturn?.gain.setTargetAtTime(0.26 * amount, time, 0.015);
         tone.gain.setTargetAtTime(profile.toneDb * amount, time, 0.015);
         presence.gain.setTargetAtTime(profile.presenceDb * amount, time, 0.015);
         compressor.threshold.setTargetAtTime(profile.threshold - (amount - 1) * 6, time, 0.015);

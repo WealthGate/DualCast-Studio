@@ -104,6 +104,34 @@ if (!process.versions.electron) {
         assert(change(radio,35)<-8 && change(radio,2650)>1, 'Radio Gold response in dB: '+[35,165,2650].map(f=>change(radio,f)));
         assert(change(vocal,280)<-1 && change(vocal,3300)>0.5, 'Lead Vocal response in dB: '+[280,3300].map(f=>change(vocal,f)));
         assert(width(clean)<1e-6 && width(vocal)<1e-6 && width(choir)>0.003, 'Choir did not add stereo vocal layers');
+        const renderBurst = async (preset, strength) => {
+          const ctx = new OfflineAudioContext(2, rate, rate);
+          const source = ctx.createOscillator(), gain = ctx.createGain();
+          source.frequency.value = 480;
+          gain.gain.value = 0.8;
+          const fx = createAudioInputEffect(ctx, preset, strength);
+          source.connect(gain).connect(fx.input); fx.output.connect(ctx.destination);
+          source.start(); source.stop(0.4);
+          const buffer = await ctx.startRendering();
+          fx.stop();
+          return buffer;
+        };
+        const rms = samples => Math.sqrt(samples.reduce((sum, x) => sum + x*x, 0) / samples.length);
+        const plate = await renderBurst('plate', 100), richPlate = await renderBurst('plate', 200);
+        const tail = buffer => rms(buffer.getChannelData(0).subarray(rate*0.45, rate*0.65));
+        const tailLevel = tail(plate);
+        assert(tailLevel > 0.0002 && tail(richPlate) > tailLevel * 1.25 && width(plate) > 0.0001, 'Plate did not produce an adjustable stereo tail');
+        const tape = await renderBurst('tape', 100), driven = await renderBurst('tape', 200);
+        const harmonic = (buffer, frequency) => {
+          const data = buffer.getChannelData(0); let real=0, imag=0;
+          for (let i=rate/4; i<rate*0.375; i++) {
+            const phase=2*Math.PI*i*frequency/rate;
+            real+=data[i]*Math.cos(phase); imag+=data[i]*Math.sin(phase);
+          }
+          return Math.hypot(real,imag);
+        };
+        const third = buffer => harmonic(buffer, 1440) / harmonic(buffer, 480);
+        assert(third(tape) > 0.01 && third(driven) > third(tape)*1.2, 'Studio Warmth drive did not increase harmonic saturation');
         const bus=createProgramAudioBus(),track=bus.destination.stream.getAudioTracks()[0];
         const context=bus.context,inputContext=new AudioContext({sampleRate:rate}),osc=inputContext.createOscillator(),toneGain=inputContext.createGain(),source=inputContext.createMediaStreamDestination();
         toneGain.gain.value=0.2;osc.connect(toneGain);toneGain.connect(source);osc.start();
@@ -161,7 +189,7 @@ if (!process.versions.electron) {
         bus.setPluginNode(null);await wait(100);assert(peak()<0.00001,'Removing plugin did not restore clean bypass');
         assert(bus.destination.stream.getAudioTracks()[0]===track&&track.readyState==='live','Program replaced or ended its audio output track');
         receiver.stop();osc.stop();await inputContext.close();bus.stop();
-        return {bypassMaxSampleError:bypassError,flatMaxSampleError:flatError,bandResponseDb:gains,presets:{radioPresenceDb:change(radio,2650),leadVocalLowMidDb:change(vocal,280),choirStereoWidth:width(choir)},sharedInterfaceCapture:true,independentMutes:true,sourcePeak:originalPeak,editedSourcePeak:editedPeak,receiverMasterPeak:receivedPeak,stableAudioTrack:true};
+        return {bypassMaxSampleError:bypassError,flatMaxSampleError:flatError,bandResponseDb:gains,presets:{plateTailRms:tailLevel,warmthThirdHarmonic:third(tape),radioPresenceDb:change(radio,2650),leadVocalLowMidDb:change(vocal,280),choirStereoWidth:width(choir)},sharedInterfaceCapture:true,independentMutes:true,sourcePeak:originalPeak,editedSourcePeak:editedPeak,receiverMasterPeak:receivedPeak,stableAudioTrack:true};
       })()`, true);
       console.log(JSON.stringify(result));
       app.exit(0);

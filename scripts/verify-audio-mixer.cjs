@@ -22,18 +22,18 @@ module.exports = async function verifyAudioMixer(window) {
     const panel = await until(() => document.querySelector('.audio-mixer-panel'), 'Audio Mixer did not open');
     const program = byLabel('Master Program audio', panel);
     const bounds = program.getBoundingClientRect();
-    assert(bounds.height >= 24 && bounds.width >= panel.clientWidth - 50, 'Program master is too small');
-    assert(getComputedStyle(panel.querySelector('.mixer-master')).position === 'sticky', 'Master fader is not pinned');
-    assert(panel.querySelector('.mixer-meter').getBoundingClientRect().height <= 8, 'Horizontal meter is too thick');
+    assert(panel.classList.contains('mixer-vertical') && bounds.height >= 80 && bounds.width >= 24, 'Missing compact vertical fader');
+    assert(!panel.querySelector(':popover-open'), 'Mixer settings should start closed');
+    assert(panel.querySelector('.mixer-meter').getBoundingClientRect().width <= 8, 'Vertical meter is too thick');
     program.focus();
     window.checkMixer = { store, assert, until, byLabel, button, choose, panel, program };
     return { width: bounds.width, height: bounds.height };
   })()`, true);
-  window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Right" });
-  window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Right" });
+  window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Up" });
+  window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Up" });
   const result = await window.webContents.executeJavaScript(`(async () => {
     const { store, assert, until, byLabel, button, choose, panel, program } = window.checkMixer;
-    await until(() => Number(program.value) > 1, 'Master fader did not respond to Right Arrow');
+    await until(() => Number(program.value) > 1, 'Master fader did not respond to Up Arrow');
     const originalTrack = (await until(() => store.getState().programAudioStream, 'Program audio missing')).getAudioTracks()[0];
     const source = { id: 'tone', name: 'Scene tone', type: 'audio', enabled: true, audioEnabled: false,
       rect: {x:0,y:0,width:100,height:100}, data: { url: ${JSON.stringify('/@fs/' + toneFile.replace(/\\/g, '/'))}, loop: true } };
@@ -74,7 +74,7 @@ module.exports = async function verifyAudioMixer(window) {
       return originalGet(constraints);
     };
     const primary = byLabel('Primary microphone', panel);
-    primary.querySelector('summary').click();
+    byLabel('Primary microphone settings', primary).click();
     const primaryDevice = byLabel('Primary microphone device', primary);
     await until(() => {
       const ready = [...primaryDevice.options].some(option => option.value === 'usb-mixer');
@@ -97,17 +97,18 @@ module.exports = async function verifyAudioMixer(window) {
     choose(byLabel('Keyboard channel', second), '2');
     choose(byLabel('Keyboard effect', second), 'choir');
     byLabel('Mute Keyboard', second).click();
-    const mode = panel.querySelector('.mixer-routing select');
+    byLabel('Mixer settings', panel).click();
+    const mode = byLabel('Program audio sources', panel);
     choose(mode, 'both');
     await until(() => captures.length === 1, 'Mic and instrument did not open their shared device');
-    await until(() => parseFloat(second.querySelector('.meter-left').style.width) > 55, 'Instrument level did not reach Program');
-    assert(primary.querySelector('.meter-left').style.width !== '0%', 'Primary signal did not reach the mixer');
+    await until(() => parseFloat(second.querySelector('.meter-left').style.height) > 55, 'Instrument level did not reach Program');
+    assert(primary.querySelector('.meter-left').style.height !== '0%', 'Primary signal did not reach the mixer');
     assert(captures.length === 1 && captures[0].deviceId.exact === 'usb-mixer', 'The same interface opened more than once');
     assert(byLabel('Primary microphone effect', primary).value === 'radio' &&
       byLabel('Keyboard effect', second).value === 'choir', 'Input presets were not independent');
     byLabel('Mute Keyboard', second).click();
-    await until(() => parseFloat(second.querySelector('.meter-left').style.width) === 0, 'Mute did not silence Keyboard');
-    assert(captures.length === 1 && parseFloat(primary.querySelector('.meter-left').style.width) > 55, 'Keyboard mute disrupted the mic');
+    await until(() => parseFloat(second.querySelector('.meter-left').style.height) === 0, 'Mute did not silence Keyboard');
+    assert(captures.length === 1 && parseFloat(primary.querySelector('.meter-left').style.height) > 55, 'Keyboard mute disrupted the mic');
     assert(store.getState().programAudioStream.getAudioTracks()[0] === originalTrack, 'Mixer edits replaced the Program output track');
     const saved = structuredClone(store.getState().settings);
     assert(saved.audioInputLines[0].name === 'Keyboard' && saved.audioInputLines[0].channel === 2 &&
@@ -116,26 +117,46 @@ module.exports = async function verifyAudioMixer(window) {
     const floating = await until(() => byLabel('Floating Audio Mixer'), 'Audio Mixer could not float');
     assert(floating.contains(panel) && panel.scrollWidth <= panel.clientWidth + 2, 'Mixer layout overflowed or remounted in a floating dock');
     const previousWidth = panel.style.width;
-    const layout = byLabel('Vertical mixer layout', panel);
+    const layout = byLabel('Mixer layout', panel);
     for (const vertical of [false, true]) {
-      if (vertical) layout.click();
-      await until(() => layout.getAttribute('aria-pressed') === String(vertical), 'Layout did not change');
+      choose(layout, vertical ? 'vertical' : 'horizontal');
+      await until(() => panel.classList.contains(vertical ? 'mixer-vertical' : 'mixer-horizontal'), 'Layout did not change');
       for (const width of [280, 720]) {
         panel.style.width = width + 'px';
         const strips = panel.querySelector('.mixer-strips');
         assert(panel.scrollWidth <= panel.clientWidth + 2 && strips.scrollWidth <= strips.clientWidth + 2,
           'Mixer overflow at ' + width + 'px');
         const first = primary.getBoundingClientRect(), next = second.getBoundingClientRect();
-        assert(width === 280 ? next.top >= first.bottom : Math.abs(next.top - first.top) < 2,
-          'Input strips did not wrap to fit ' + width + 'px');
+        assert(vertical || width === 720 ? Math.abs(next.top - first.top) < 2 : next.top >= first.bottom,
+          'Input strip packing failed at ' + width + 'px');
         const meter = primary.querySelector('.mixer-meter').getBoundingClientRect();
         assert((vertical ? meter.width : meter.height) <= 8, 'Meter exceeded 8px');
       }
     }
-    layout.click();
+    // Fill all eight input lines and check real strip and menu geometry in a floating dock.
+    const savedLines = store.getState().settings.audioInputLines;
+    await store.getState().updateSettings({audioInputLines:[...savedLines, ...Array.from({length:6},(_,i)=>({
+      ...savedLines[0],id:'density-'+i,name:'Input '+(i+3),muted:true
+    }))]});
+    await until(() => panel.querySelectorAll('.mixer-input-line').length === 8, 'Missing input strips');
+    panel.style.width = '800px';
+    const allInputs = [...panel.querySelectorAll('.mixer-input-line')];
+    const first = allInputs[0].getBoundingClientRect(), last = allInputs.at(-1).getBoundingClientRect();
+    assert(first.top === last.top && first.height < 185, 'Eight inputs did not fit in a single compact row');
+    const trigger = byLabel('Keyboard settings', second);
+    trigger.click();
+    const menu = second.querySelector(':popover-open');
+    assert(menu && menu.contains(document.querySelector('[aria-label="Keyboard effect"]')), 'Channel settings did not open');
+    const box = menu.getBoundingClientRect();
+    assert(box.width > 180 && box.left >= 0 && box.right <= innerWidth + 1 && box.top >= 0 && box.bottom <= innerHeight + 1,
+      'Settings menu exceeds viewport: '+ JSON.stringify(box));
+    assert(last.top === allInputs.at(-1).getBoundingClientRect().top && first.height === allInputs[0].getBoundingClientRect().height,
+      'Opening a dropdown resized the strips');
+    trigger.click();
+    await store.getState().updateSettings({audioInputLines:savedLines});
     panel.style.width = previousWidth;
     byLabel('Dock Audio Mixer').click();
-    if (!second.querySelector('details').open) second.querySelector('summary').click();
+    byLabel('Keyboard settings', second).click();
     byLabel('Remove Keyboard', second).click();
     await until(() => !byLabel('Keyboard', panel), 'Remove line did not remove Keyboard');
     choose(mode, 'none');
@@ -144,7 +165,7 @@ module.exports = async function verifyAudioMixer(window) {
     await context.close();
     devices.getUserMedia = originalGet;
     devices.enumerateDevices = originalEnumerate;
-    return { savedLines: saved.audioInputLines, independentPresets: true, numberedInputs: true, sharedCapture: true, floatingMixer: true, stableProgramTrack: true };
+    return { savedLines: saved.audioInputLines, independentPresets: true, numberedInputs: true, sharedCapture: true, floatingMixer: true, inputsInOneRowAt800px: 8, stripHeight: first.height, stableProgramTrack: true };
   })()`, true);
   const settings = require("../tmp/schedule-settings-verification.cjs");
   const assert = require("node:assert/strict");

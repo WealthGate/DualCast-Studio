@@ -35,6 +35,8 @@ export const audioInputPresets = {
   clean: { label: "Clean", description: "Original input sound" },
   radio: { label: "Radio Gold", description: "Warm, clear speech with even levels" },
   vocal: { label: "Lead Vocal", description: "Clear singing with gentle compression" },
+  plate: { label: "Vocal Plate", description: "Present vocals with a bright, diffuse stereo reverb tail" },
+  tape: { label: "Studio Warmth", description: "Soft saturation and rounded peaks for keys, guitar or a full mix" },
   choir: { label: "Choir", description: "Gentle ensemble compression and stereo space" },
   drums: { label: "Drums", description: "Tight low end and clear transients" },
   piano: { label: "Piano", description: "Clear attacks with gentle level control" },

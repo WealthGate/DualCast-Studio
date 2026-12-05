@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.65**.
+The current release is **v0.6.66**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -20,7 +20,11 @@ The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper 
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
 
-### What's new in v0.6.65
+### What's new in v0.6.66
+
+Open a channel name to set its device, routing or effects. The compact vertical layout keeps the meters, gain and mute controls in view. Vocal Plate adds stereo reverb, and Studio Warmth adds adjustable saturation. [Release notes](docs/releases/v0.6.66.md)
+
+### Included from v0.6.65
 
 The audio mixer fits more inputs with effect dropdowns, slim level meters and wrapping channel strips. Radio Gold and Lead Vocal soften close-mic sibilance. [Release notes](docs/releases/v0.6.65.md)
 

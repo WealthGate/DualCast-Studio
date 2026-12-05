@@ -39,6 +39,7 @@ export const createProgramDynamics = (context: AudioContext, input: AudioNode) =
     if (mastering) {
       const peakControl = context.createWaveShaper();
       peakControl.curve = peakCurve;
+      peakControl.oversample = "4x";
       tail = trim.connect(peakControl);
       nodes.push(peakControl);
     }
