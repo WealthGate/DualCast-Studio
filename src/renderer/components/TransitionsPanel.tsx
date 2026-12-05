@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { createManualBlendGesture, sceneTransitions } from "../utils/transitions";
 import { SceneTransitionType } from "../../shared/types";
+import StudioSlider from "./StudioSlider";
 
 type TransitionsPanelProps = {
   canBlend?: boolean;
@@ -92,9 +93,9 @@ const TransitionsPanel: React.FC<TransitionsPanelProps> = ({ canBlend = true }) 
           <strong>Live Preview Blend</strong>
           <span>{Math.round(manualBlend * 100)}%</span>
         </div>
-        <input
+        <StudioSlider
           aria-label="Live Preview blend"
-          type="range"
+          aria-valuetext={`${Math.round(manualBlend * 100)} percent Preview`}
           min={0}
           max={100}
           step={1}

@@ -2877,7 +2877,7 @@ body {
 }
 
 .transitions-dock-panel select,
-.transitions-dock-panel input {
+.transitions-dock-panel input:not(.studio-slider) {
   width: 100%;
   border: 1px solid #4b505c;
   border-radius: 2px;

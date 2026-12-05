@@ -91,7 +91,12 @@ if (!process.versions.electron) {
         const image = (id, url) => ({id, name:id, type:'image', enabled:true, audioEnabled:false, rect:{x:0,y:0,width:100,height:100}, data:{url}});
         const encodedFrames = [];
         let monitorEncodedFrames = false;
-        window.dualcast.sendProgramFrame = frame => { if (monitorEncodedFrames) encodedFrames.push(frame); };
+        window.dualcast.sendNetworkPicture = frame => { if (monitorEncodedFrames) encodedFrames.push(frame); };
+        window.dualcast.onNetworkPictureRequested = notify => {
+          notify();
+          const viewer = setInterval(notify, 1000);
+          return () => clearInterval(viewer);
+        };
         const red = image('red', color('#ff0000')), blue = image('blue', color('#0000ff')), green = image('green', color('#00ff00'));
         const scenes = [red, blue, green].map(source => ({id:source.id, name:source.id, sourceIds:[source.id]}));
         await store.getState().updateSettings({networkOutput:{...store.getState().settings.networkOutput,enabled:true}, qualityPreset:'low', frameRate:30, lowerThird:{...store.getState().settings.lowerThird, slides:[], activeSlideId:null, programSlideId:null}, swapPreviewProgram:true});
@@ -228,6 +233,7 @@ if (!process.versions.electron) {
       window.focus(); window.webContents.focus();
       const bounds = await window.webContents.executeJavaScript(`(() => {
         const input=document.querySelector('input[aria-label="Live Preview blend"]');
+        if (!input.classList.contains('studio-slider')) throw Error('Blend is missing the Program slider style');
         input.scrollIntoView({block:'center'});const r=input.getBoundingClientRect();
         return {left:r.left,width:r.width,y:r.top+r.height/2};
       })()`);
