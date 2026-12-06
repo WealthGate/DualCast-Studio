@@ -8,6 +8,7 @@ import { useAudioMeterLevels } from "../audioMeterBus";
 import { useAppStore } from "../store/useAppStore";
 import ProgramEqualizerControls from "./ProgramEqualizerControls";
 import AudioPluginsPanel from "./AudioPluginsPanel";
+import { asioInput, parseAsioInput, type AsioDevice } from "../../shared/asio";
 import Meter from "./AudioMeter";
 import StreamAudioCheck from "./StreamAudioCheck";
 import StudioSlider from "./StudioSlider";
@@ -18,7 +19,7 @@ const supportsAudio = (source: Source) =>
   source.type === "video" ||
   source.type === "audio";
 
-type MicrophoneDevice = { deviceId: string; label: string };
+type MicrophoneDevice = { deviceId: string; label: string; asio?: AsioDevice };
 
 const Fader: React.FC<{
   label: string; gain: number; onChange: (gain: number) => void; onCommit?: () => void; max?: number; disabled?: boolean;
@@ -115,7 +116,10 @@ const InputLineControls: React.FC<{
     setDraftName(name);
     if (name !== line.name) onChange({ name });
   };
-  const deviceMissing = line.deviceId && !devices.some(device => device.deviceId === line.deviceId);
+  const asio = parseAsioInput(line.deviceId);
+  const selected = asio ? asioInput(asio.name, 1) : line.deviceId;
+  const hardware = devices.find(device => device.deviceId === selected)?.asio;
+  const deviceMissing = selected && !devices.some(device => device.deviceId === selected);
   const issue = useAppStore(state => state.audioInputIssues[line.deviceId || "default"]);
 
   return (
@@ -130,20 +134,24 @@ const InputLineControls: React.FC<{
           </label> : null}
           <label>
             Device
-            <select aria-label={`${line.name} device`} value={line.deviceId ?? ""}
+            <select aria-label={`${line.name} device`} value={selected ?? ""}
               onChange={event => onChange({ deviceId: event.target.value || null, channel: null })}>
               <option value="">System default</option>
-              {deviceMissing ? <option value={line.deviceId!}>Disconnected input</option> : null}
+              {deviceMissing ? <option value={selected!}>{asio ? "ASIO · " + asio.name : "Disconnected input"}</option> : null}
               {devices.map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
             </select>
           </label>
           <label>
             Channel
-            <select aria-label={`${line.name} channel`} value={line.channel ?? ""}
+            {asio ? <select aria-label={`${line.name} channel`} value={asio.channel}
+              onChange={event => onChange({ deviceId: asioInput(asio.name, Number(event.target.value)), channel: null })}>
+              {(!hardware || asio.channel > hardware.inputs.length) && <option value={asio.channel}>Input {asio.channel}</option>}
+              {hardware?.inputs.map((name, index) => <option key={index} value={index + 1}>Input {index + 1} · {name}</option>)}
+            </select> : <select aria-label={`${line.name} channel`} value={line.channel ?? ""}
               onChange={event => onChange({ channel: Number(event.target.value) || null })}>
               <option value="">Device mix</option>
               {inputChannels.map(channel => <option key={channel} value={channel}>Channel {channel}</option>)}
-            </select>
+            </select>}
           </label>
           <label>Effect<EffectSelect name={line.name} value={line.preset} onChange={preset => onChange({ preset })} /></label>
           {line.preset !== "clean" && <EffectStrength label={line.name} value={line.effectStrength} onChange={effectStrength => onChange({ effectStrength })} />}
@@ -173,6 +181,21 @@ const AudioMixerPanel: React.FC = () => {
     setProgramAudioMonitoring,
     setProgramAudioMonitorGain
   } = useAppStore();
+  const [asioDevices, setAsioDevices] = useState<MicrophoneDevice[]>([]);
+  const [asioStatus, setAsioStatus] = useState("");
+  const [scanning, setScanning] = useState(false);
+  const scanAsio = async () => {
+    if (!window.dualcast.asio || scanning) return;
+    setScanning(true);
+    try {
+      const drivers = await window.dualcast.asio.list();
+      setAsioDevices(drivers.map(asio => ({ deviceId: asioInput(asio.name, 1), asio,
+        label: `ASIO · ${asio.name} (${asio.inputs.length} in / ${asio.outputs} out)` })));
+      setAsioStatus(drivers.length ? "Choose an ASIO device and input channel in each mixer line’s settings."
+        : "No available ASIO inputs. Connect the interface, install its 64-bit ASIO driver and scan again.");
+    } catch { setAsioStatus("Could not scan ASIO drivers. Open the mixer in the main studio window and try again."); }
+    finally { setScanning(false); }
+  };
   const [microphones, setMicrophones] = useState<MicrophoneDevice[]>([]);
   const [newLineId, setNewLineId] = useState<string>();
   const [settingsError, setSettingsError] = useState("");
@@ -310,9 +333,11 @@ const AudioMixerPanel: React.FC = () => {
           <AudioPluginsPanel
             target={vstTargets.some(item => item.id === vstTarget) ? vstTarget : "master"} targets={vstTargets} onTargetChange={setVstTarget} />
         </MixerMenu>
+        {window.dualcast?.asio && <button type="button" className="btn btn-outline" disabled={scanning} onClick={scanAsio}>{scanning ? "Scanning…" : "Find ASIO inputs"}</button>}
         <button type="button" className="btn btn-outline" onClick={addLine}
           disabled={lines.length >= maxAdditionalAudioInputs}>Add input line</button>
       </div>
+      {asioStatus && <p role="status" className="field-help">{asioStatus}</p>}
       {settingsError && <p role="alert" className="mixer-input-status">{settingsError}</p>}
       <div className="mixer-strips" aria-label="Mixer channels">
         <div className="mixer-master">
@@ -335,7 +360,7 @@ const AudioMixerPanel: React.FC = () => {
             onChange={masterAudioGain => { void saveSettings({ masterAudioGain }); }} />
         </div>
         <section className="mixer-inputs" aria-label="Audio input lines">
-          <InputLineControls meterId="microphone" devices={microphones} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
+          <InputLineControls meterId="microphone" devices={[...microphones, ...asioDevices]} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
             line={{ id: "microphone", name: "Primary microphone", deviceId: settings.microphoneDeviceId === "default" ? null : settings.microphoneDeviceId,
               channel: settings.microphoneChannel ?? null, gain: settings.microphoneGain,
               muted: settings.microphoneMuted ?? false, preset: settings.microphonePreset ?? "clean", effectStrength: settings.microphoneEffectStrength }}
@@ -349,7 +374,7 @@ const AudioMixerPanel: React.FC = () => {
             }); }}
           />
           {lines.map(line => <InputLineControls key={line.id} line={line} meterId={audioInputMeterId(line.id)}
-            enabled={microphoneEnabled} devices={microphones} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
+            enabled={microphoneEnabled} devices={[...microphones, ...asioDevices]} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
             onChange={patch => editLine(line.id, patch)} onRemove={() => {
               const current = useAppStore.getState().settings.audioInputLines ?? [];
               void saveSettings({ audioInputLines: current.filter(input => input.id !== line.id) });

@@ -52,6 +52,10 @@ jobs:
         if: runner.os == 'Windows'
         run: npm run prepare:windows-capture
 
+      - name: Build and enumerate Windows ASIO inputs
+        if: runner.os == 'Windows'
+        run: npm run prepare:asio
+
       - name: Build and verify isolated Windows audio plugin host
         if: runner.os == 'Windows'
         run: npm run verify:audio-host

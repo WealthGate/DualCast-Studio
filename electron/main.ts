@@ -1,5 +1,6 @@
 import { sendToWindow } from "./services/safeSend";
 import { getSettings } from "./services/settingsService";
+import { registerAsio } from "./services/asio";
 import { registerBackgroundMediaIpc } from "./services/backgroundMediaService";
 import { registerVirtualCameraIpc, stopVirtualCamera } from "./services/virtualCameraService";
 import { stopAllCursorFreeCaptures } from "./services/cursorFreeCaptureService";
@@ -66,6 +67,7 @@ const createMainWindow = () => {
   });
 
   const devServerUrl = isDev ? process.env.VITE_DEV_SERVER_URL : null;
+  registerAsio(mainWindow.webContents);
   registerRemoteControlIpc(mainWindow.webContents);
   if (devServerUrl) {
     mainWindow.loadURL(devServerUrl);

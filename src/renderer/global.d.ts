@@ -56,6 +56,7 @@ declare global {
       configureVirtualCamera: (action: "install" | "uninstall" | "start" | "stop") => Promise<import("../shared/virtualCamera").VirtualCameraStatus>;
       sendVirtualCameraFrame: (frame: import("../shared/virtualCamera").VirtualCameraFrame) => Promise<boolean>;
       onVirtualCameraStatus: (callback: (status: import("../shared/virtualCamera").VirtualCameraStatus) => void) => () => void;
+      asio?: import("../shared/asio").AsioApi;
       getAudioPluginStatus: () => Promise<import("../shared/audioPlugins").AudioPluginStatus>;
       configureAudioPlugin: (action: import("../shared/audioPlugins").AudioPluginAction) => Promise<import("../shared/audioPlugins").AudioPluginStatus>;
       sendAudioPluginBlock: (block: import("../shared/audioPlugins").AudioPluginBlock) => void;

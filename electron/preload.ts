@@ -55,7 +55,21 @@ const subscribeOutputFrame = (channel: string, handler: (dataUrl: string) => voi
   return () => ipcRenderer.removeListener(channel, listener);
 };
 
+const asio: import("../src/shared/asio").AsioApi = {
+  list: () => ipcRenderer.invoke("asio:list"),
+  start: (name, token) => ipcRenderer.invoke("asio:start", name, token),
+  stop: token => ipcRenderer.send("asio:stop", token),
+  subscribe: (token, listener) => {
+    const receive = (_event: Electron.IpcRendererEvent, packet: import("../src/shared/asio").AsioPacket) => {
+      if (packet.token !== token) return;
+      try { listener(packet); } finally { if ("samples" in packet) ipcRenderer.send("asio:ack", packet.token); }
+    };
+    ipcRenderer.on("asio:packet", receive);
+    return () => ipcRenderer.off("asio:packet", receive);
+  }
+};
 const api = {
+  asio: process.platform === "win32" ? asio : undefined,
   listBackgroundMedia: (): Promise<import("../src/shared/backgrounds").BackgroundMedia[]> => ipcRenderer.invoke(IpcChannels.listBackgroundMedia),
   importBackgroundMedia: (kind: "image" | "video"): Promise<import("../src/shared/backgrounds").BackgroundImportResult> => ipcRenderer.invoke(IpcChannels.importBackgroundMedia, kind),
   deleteBackgroundMedia: (id: string): Promise<import("../src/shared/backgrounds").BackgroundDeleteResult> => ipcRenderer.invoke(IpcChannels.deleteBackgroundMedia, id),

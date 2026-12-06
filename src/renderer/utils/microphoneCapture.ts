@@ -1,3 +1,5 @@
+import { parseAsioInput } from "../../shared/asio";
+import { captureAsioInput } from "./asioCapture";
 import { unprocessedAudioConstraints } from "../../shared/programAudio";
 
 type MicrophoneCaptureOptions = {
@@ -103,27 +105,25 @@ export const createAudioInputCapturePool = (onChange: () => void, devices?: Micr
         const key = deviceKey(input.deviceId);
         required.set(key, Math.max(required.get(key) ?? 2, input.channel ?? 2));
       }
-      captures.forEach((_entry, key) => { if (!required.has(key)) remove(key); });
       required.forEach((channelCount, key) => {
         const existing = captures.get(key);
         if (existing) {
           existing.capture.requestChannels(channelCount);
           return;
         }
-        const capture = createMicrophoneCapture({
-          deviceId: key === "default" ? null : key,
-          channelCount,
-          devices,
-          onStream: (stream, issue) => {
-            const entry = captures.get(key);
-            if (!entry) return;
-            entry.stream = stream;
-            setIssue(key, issue);
-            onChange();
-          }
-        });
+        const onStream = (stream: MediaStream | null, issue?: string) => {
+          const entry = captures.get(key);
+          if (!entry) return;
+          entry.stream = stream;
+          setIssue(key, issue);
+          onChange();
+        };
+        const asio = parseAsioInput(key);
+        const capture = asio ? captureAsioInput(asio.name, asio.channel, onStream)
+          : createMicrophoneCapture({ deviceId: key === "default" ? null : key, channelCount, devices, onStream });
         captures.set(key, { capture, stream: null });
       });
+      captures.forEach((_entry, key) => { if (!required.has(key)) remove(key); });
     },
     streamFor: (deviceId: string | null) => captures.get(deviceKey(deviceId))?.stream,
     stop: () => captures.forEach((_entry, key) => remove(key))

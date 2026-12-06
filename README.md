@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.69**.
+The current release is **v0.6.70**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -20,7 +20,13 @@ The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper 
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
 
-### What's new in v0.6.69
+### What's new in v0.6.70
+
+Windows operators can route individual ASIO interface inputs to mixer lines. Install the manufacturer’s 64-bit ASIO driver, connect the interface and select **Audio Mixer → Find ASIO inputs**. Open **Primary microphone** settings, select the ASIO device and choose its physical input. Use **Add input line** for each additional vocalist or instrument, name the line, select its input and unmute it. For a stereo keyboard on two jacks, use one line per jack. Check the individual meters before going live.
+
+The device menu shows the input and output counts reported by the driver. This release supports ASIO capture. Program playback and monitoring use the existing output settings.
+
+### Included from v0.6.69
 
 Select **Dismiss** at the right of a capture warning to close it when a source window has been closed.
 
