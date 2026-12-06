@@ -125,10 +125,14 @@ if (!process.versions.electron) {
       await js(`[...document.querySelectorAll('.scene')].find(tile=>tile.textContent.includes('Pulpit camera')).querySelectorAll('button')[1].click()`);
       await until(`document.getElementById('program-name').textContent==='Pulpit camera'`, "camera switch");
       assert(await studio.webContents.executeJavaScript(`import('/store/useAppStore.ts').then(({useAppStore:s})=>s.getState().programSceneId==='close')`), "Camera scene changes reach Program through HTTP and Electron IPC");
-      for (const [width, height] of [[320, 740], [768, 1024], [1024, 768]]) {
+      for (const [width, height] of [[320, 740], [768, 1024], [1024, 768], [1366, 768]]) {
         phone.setContentSize(width, height); await wait(150);
         assert(await js(`document.documentElement.scrollWidth<=innerWidth`), `${width}×${height} layout has no horizontal overflow`);
       }
+      phone.webContents.enableDeviceEmulation({ screenPosition: "desktop", viewSize: { width: 1366, height: 768 }, scale: 1 });
+      await until(`innerWidth === 1366`, "desktop viewport");
+      assert(await js(`document.querySelector(".confidence").getBoundingClientRect().left >= document.querySelector(".workspace").getBoundingClientRect().right`), "Desktop monitor sits beside the controls");
+      phone.webContents.disableDeviceEmulation();
       phone.setContentSize(320, 740);
       for (const tab of ["service", "text", "scripture", "ticker", "more"]) {
         await js(`document.querySelector('[data-tab=${tab}]').click()`); await wait(50);

@@ -98,7 +98,7 @@ const VenuePanel: React.FC = () => {
 
       <section className="panel">
         <div className="panel-header">
-          <h2>Mobile Control & LAN Output</h2>
+          <h2>PC &amp; Mobile Control and LAN Output</h2>
           <span className={`status-badge ${networkStatus.running ? "success" : ""}`}>
             {networkStatus.running ? "Running" : "Stopped"}
           </span>
@@ -144,9 +144,9 @@ const VenuePanel: React.FC = () => {
         </div>
         <details>
           <summary>Control from mobile data or another Wi-Fi network</summary>
-          <p className="panel-note">Install Tailscale on the studio computer and mobile device, and connect both to the same private Tailscale network. On the studio computer, run:</p>
+          <p className="panel-note">Install Tailscale on the studio computer and remote device, and connect both to the same private Tailscale network. On the studio computer, run:</p>
           <code>tailscale serve --bg http://127.0.0.1:{settings.networkOutput.port}</code>
-          <p className="panel-note">Copy the HTTPS address it prints into the field above, then start the hub. Open that address with /operator on your phone. Keep Tailscale connected. The address must proxy the entire hub at its root. Use Tailscale Serve for private access; do not forward the hub port on your router.</p>
+          <p className="panel-note">Copy the HTTPS address it prints into the field above, then start the hub. Open that address with /operator on your remote device. Keep Tailscale connected. The address must proxy the entire hub at its root. Use Tailscale Serve for private access; do not forward the hub port on your router.</p>
           <p className="panel-note">For an app icon, open the HTTPS remote in Safari and choose Share → Add to Home Screen on iPhone/iPad; choose Install app on Android. Local HTTP access works in the browser.</p>
         </details>
         <button disabled={networkBusy} className={networkStatus.running ? "btn btn-danger" : "btn btn-primary"} onClick={handleNetworkToggle}>
@@ -160,7 +160,8 @@ const VenuePanel: React.FC = () => {
                 {url}
               </button>
             ))}
-            <h3>Phone & tablet remote — tap an address to copy</h3>
+            <h3>PC, phone and tablet remote</h3>
+            <p className="panel-note">Copy an operator address below. Open it in a browser on another PC connected to the venue network and enter the operator PIN. Choose the studio network address (127.0.0.1 works only on the studio PC).</p>
             {networkStatus.operatorUrls.map((url) => (
               <button key={url} className="network-url" onClick={() => copyUrl(url)}>
                 {url}

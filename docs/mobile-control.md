@@ -1,10 +1,16 @@
-# OpenChurch Mobile Control
+# OpenChurch PC and Mobile Control
 
 OpenChurch Remote is an installable mobile web app for Android phones and tablets, iPhone, and iPad. It runs from the studio’s Mobile / LAN Hub; no app store download is required. The desktop studio must remain open and connected. Cameras, media, Bible libraries, recording files, and streaming credentials remain on the studio computer.
 
+## Connect from another PC
+
+Keep the studio running. In **Venue & Outputs → PC & Mobile Control and LAN Output**, start the hub and copy a network address from **PC, phone and tablet remote**. Open it in a browser on the second PC, connected by Ethernet or Wi-Fi to the same venue network, and enter the operator PIN.
+
+On a wide screen, use the left navigation to select a task. The Program monitor stays beside the controls. Open the guide beneath each task heading for instructions. **Text** handles lyrics and speaker lower thirds, **Scripture** loads passages, and **Ticker** updates scrolling announcements.
+
 ## Connect on the same Wi-Fi
 
-1. On the desktop, open **Venue & Outputs → Mobile Control & LAN Output**.
+1. On the desktop, open **Venue & Outputs → PC & Mobile Control and LAN Output**.
 2. Use the generated operator PIN, or enter your own PIN of 6–16 digits. Earlier four-digit PINs are replaced with a random eight-digit PIN when settings are first opened after this update.
 3. Select **Start Mobile / LAN Hub**.
 4. Copy an operator address using the computer’s network IP, for example `http://192.168.1.20:8787/operator`. The `127.0.0.1` address only works on the studio computer.

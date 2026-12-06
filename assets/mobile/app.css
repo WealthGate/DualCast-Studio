@@ -4,3 +4,21 @@ nav{grid-template-columns:repeat(6,minmax(0,1fr))}
 #verse-grid button{padding:4px;min-height:44px}
 #tab-service select,#tab-service label,#tab-scripture .two-grid label{min-width:0;max-width:100%}
 .tab-panel .form-card{min-width:0}
+
+.task-guide {border-left:3px solid var(--accent);border-radius:0 10px 10px 0;background:#152923;padding:0 16px}
+.task-guide summary {font-weight:650;color:#c5f4e6;line-height:1.5;padding:12px 0}
+.task-guide p {font-size:14px;color:#c7d3e3;padding:0 0 14px}
+@media (min-width:1050px) {
+  body {padding-bottom:40px}
+  body:has(#desk:not([hidden])) main {margin-left:176px;max-width:1500px;padding:28px clamp(20px,3vw,54px)}
+  #tabs {inset:70px auto 0 0;transform:none;width:176px;border:0;border-right:1px solid var(--line);border-radius:0;padding:16px 10px;grid-template-columns:1fr;align-content:start;gap:6px}
+  #tabs button {display:flex;justify-content:flex-start;gap:12px;padding:12px;font-size:14px}
+  #tabs button span {width:26px;text-align:center}
+  .operator-layout {display:grid;grid-template-columns:minmax(0,3fr) minmax(280px,2fr);gap:24px;align-items:start}
+  .confidence {grid-column:2;grid-row:1;position:sticky;top:20px}
+  .workspace {grid-column:1;grid-row:1;min-width:0}
+  .workspace .tab-panel {padding-top:0}
+  .workspace .tab-panel,.workspace #cue-panel,.confidence .monitor {max-width:none;margin-inline:0}
+  .workspace .scene-grid {grid-template-columns:repeat(auto-fit,minmax(175px,1fr))}
+  .confidence .toast {background:#111c28;border-radius:10px;padding:12px 16px}
+}
