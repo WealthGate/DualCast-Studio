@@ -176,6 +176,8 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   const scrollingTextRef = useRef<ScrollingTextRenderer | null>(null);
   const [previewSize, setPreviewSize] = useState({ width: 1, height: 1 });
   const [isMultiviewOpen, setIsMultiviewOpen] = useState(false);
+  const dismissedNotices = useRef(new WeakMap<SourceMedia, string>());
+  const [, refreshNotices] = useState(0);
   const [mediaRevision, setMediaRevision] = useState(0);
   const [lowerThirdAssetsRevision, setLowerThirdAssetsRevision] = useState(0);
   const [audioInputRevision, setAudioInputRevision] = useState(0);
@@ -1617,14 +1619,19 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     <section className="display-workspace" aria-label="Preview and Program displays">
       <div className="display-controls-row"><DisplayTextControls /></div>
       {preparationMessage && <p role="status" className="field-help">{preparationMessage}</p>}
-      {Array.from(sourceMediaRef.current.entries()).filter(([, media], index, entries) => (media.error || media.audioWarning) && entries.findIndex(([, entry]) => entry === media) === index).map(([id, media]) => (
-        <div key={id} role="alert" className="field-help">
-          <strong>{allSources[id]?.name ?? "Source"}</strong> {media.error || media.audioWarning}
+      {Array.from(sourceMediaRef.current.entries()).filter(([, media], index, entries) => (media.error || media.audioWarning) && dismissedNotices.current.get(media) !== (media.error || media.audioWarning) && entries.findIndex(([, entry]) => entry === media) === index).map(([id, media]) => (
+        <div key={id} role="alert" className="field-help source-notice">
+          <span><strong>{allSources[id]?.name ?? "Source"}</strong> {media.error || media.audioWarning}</span>
           <button onClick={() => {
             for (const [key, entry] of sourceMediaRef.current) if (entry === media) sourceMediaRef.current.delete(key);
             cleanupSourceMedia(id, media);
             setMediaRevision((revision) => revision + 1);
           }}>Retry capture</button>
+          <button type="button" className="dismiss-source-notice" onClick={() => {
+            const message = media.error || media.audioWarning;
+            if (message) dismissedNotices.current.set(media, message);
+            refreshNotices(revision => revision + 1);
+          }}>Dismiss</button>
         </div>
       ))}
       <div className="preview-program">

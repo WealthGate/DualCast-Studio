@@ -131,6 +131,10 @@ if (!process.versions.electron) {
         store.setState(state => ({ sources: {...state.sources, missing}, scenes: [...state.scenes, {id:'missing', name:'Missing image', sourceIds:['missing']}] }));
         store.getState().setProgramScene('missing');
         await wait(900); assert(pixel()[1]>245, 'Failed source cleared Program');
+        await until(() => document.querySelector('.dismiss-source-notice'));
+        document.querySelector('.dismiss-source-notice').click();
+        await until(() => !document.querySelector('.source-notice'));
+        assert(pixel()[1]>245, 'Dismissing a source error cleared Program');
         store.getState().setTransitionType('fade'); store.getState().setTransitionDuration(500);
         store.getState().setProgramScene('red');
         await until(() => { const p=pixel(); return p[0]>50 && p[1]>100; });
