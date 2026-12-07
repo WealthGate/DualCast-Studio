@@ -1,3 +1,4 @@
+import { ASIO_WORKLET_URL } from "../../src/shared/asio";
 import { protocol } from "electron";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,7 +9,8 @@ export const declareAudioWorkletProtocol = () => protocol.registerSchemesAsPrivi
 ]);
 
 export const registerAudioWorkletProtocol = (rendererPath: string) => protocol.handle(AUDIO_WORKLET_SCHEME, async request => {
-  if (request.method !== "GET" || request.url !== AUDIO_WORKLET_URL) return new Response(null, { status: 404 });
-  const source = await readFile(path.join(rendererPath, AUDIO_WORKLET_FILE), "utf8");
+  const file = request.url === AUDIO_WORKLET_URL ? AUDIO_WORKLET_FILE : request.url === ASIO_WORKLET_URL ? "asio-worklet.js" : null;
+  if (request.method !== "GET" || !file) return new Response(null, { status: 404 });
+  const source = await readFile(path.join(rendererPath, file), "utf8");
   return new Response(source, { headers: { "Content-Type": "text/javascript", "Access-Control-Allow-Origin": "*" } });
 });

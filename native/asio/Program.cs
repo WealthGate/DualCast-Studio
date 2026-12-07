@@ -20,13 +20,15 @@ internal static class Program
                 Console.Write(json.Serialize(AsioOut.GetDriverNames()));
                 return 0;
             }
-            if (args.Length != 2) return 2;
+            if (args.Length < 2 || args.Length > 3) return 2;
             using (var driver = new AsioOut(args[1]))
             {
+                if (args[0] == "panel") { driver.ShowControlPanel(); return 0; }
                 int channels = driver.DriverInputChannelCount;
                 var info = new {
                     inputs = Enumerable.Range(0, channels).Select(driver.AsioInputChannelName).ToArray(),
-                    outputs = driver.DriverOutputChannelCount
+                    outputs = driver.DriverOutputChannelCount,
+                    rates = new[] {48000, 44100, 96000, 88200, 192000, 176400, 32000}.Where(driver.IsSampleRateSupported).ToArray()
                 };
                 if (args[0] == "describe")
                 {
@@ -34,15 +36,18 @@ internal static class Program
                     return 0;
                 }
                 if (args[0] != "capture" || channels < 1 || channels > 1024) return 2;
-                int rate = new[] {48000, 44100, 96000, 88200, 192000}.First(driver.IsSampleRateSupported);
+                int rate = args.Length == 3 && int.TryParse(args[2], out int requested) && requested > 0 ? requested : info.rates.First();
+                if (!driver.IsSampleRateSupported(rate)) throw new ArgumentException("The ASIO driver does not support this sample rate.");
                 driver.InitRecordAndPlayback(null, channels, rate);
-                using (var queue = new BlockingCollection<float[]>(16))
+                int blocks = Math.Max(8, Math.Min(512, rate / driver.FramesPerBuffer / 4));
+                var free = new ConcurrentQueue<float[]>(Enumerable.Range(0, blocks).Select(i => new float[driver.FramesPerBuffer * channels]));
+                using (var queue = new BlockingCollection<float[]>(blocks))
                 using (var writer = new BinaryWriter(Console.OpenStandardOutput()))
                 {
                     driver.AudioAvailable += (sender, block) => {
-                        var samples = new float[block.SamplesPerBuffer * channels];
+                        if (!free.TryDequeue(out var samples)) return;
                         block.GetAsInterleavedSamples(samples);
-                        queue.TryAdd(samples);
+                        if (!queue.TryAdd(samples)) free.Enqueue(samples);
                     };
                     driver.DriverResetRequest += (s,e) => Environment.Exit(3);
                     var metadata = System.Text.Encoding.UTF8.GetBytes(json.Serialize(info));
@@ -51,16 +56,25 @@ internal static class Program
                     writer.Write(rate);
                     writer.Write(channels);
                     writer.Flush();
-                    new Thread(() => { Console.OpenStandardInput().ReadByte(); Environment.Exit(0); }) { IsBackground = true }.Start();
+                    var pipeThread = new Thread(() => {
+                        var bytes = new byte[driver.FramesPerBuffer * channels * sizeof(float)];
+                        try {
+                            foreach (var samples in queue.GetConsumingEnumerable()) {
+                                Buffer.BlockCopy(samples, 0, bytes, 0, bytes.Length);
+                                free.Enqueue(samples);
+                                writer.Write(bytes);
+                            }
+                        } catch (IOException) { Environment.Exit(0); }
+                    }) { IsBackground = true };
+                    pipeThread.Start();
                     driver.Play();
-                    // Pipe I/O stays off the ASIO callback thread.
-                    foreach (var samples in queue.GetConsumingEnumerable())
-                    {
-                        var bytes = new byte[samples.Length * sizeof(float)];
-                        Buffer.BlockCopy(samples, 0, bytes, 0, bytes.Length);
-                        writer.Write(bytes);
-                        writer.Flush();
-                    }
+                    string command;
+                    while ((command = Console.ReadLine()) != null)
+                        if (command == "panel") driver.ShowControlPanel();
+                    driver.Stop();
+                    queue.CompleteAdding();
+                    pipeThread.Join();
+
                 }
             }
             return 0;

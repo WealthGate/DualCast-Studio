@@ -46,14 +46,14 @@ export async function handleRemoteCommand(command: RemoteCommand, recorder: Reco
   if (command.action === "browse-service") {
     const schedules = (s.settings.serviceSchedules ?? []).map(service => ({ id: service.id, name: service.name, items: service.items.map(item => ({
       id: item.id, title: item.title, kind: item.kind, ...(item.kind === "note" && { note: item.notes }),
-      choices: item.kind === "slides" ? item.slides.map(slide => (slide.kind === "scripture" ? sanitizeScriptureText(slide.reference || slide.text) : slide.text).slice(0, 100)) : []
+      choices: item.kind === "slides" ? item.slides.map(slide => (slide.kind === "scripture" ? sanitizeScriptureText([slide.reference, slide.text].filter(Boolean).join("\n")) : slide.text)) : []
     })) }));
     let songError = "";
     const library = await window.dualcast.listSongs().catch(() => {
       songError = "The song library could not be loaded. Tap Refresh to retry.";
       return [];
     });
-    const songs = library.map(song => ({ id: song.id, title: song.title, choices: songSlides(song.lyrics).map(text => text.slice(0, 100)) }));
+    const songs = library.map(song => ({ id: song.id, title: song.title, choices: songSlides(song.lyrics) }));
     return { ok: true, message: songError, catalog: { schedules, songs, activeScheduleId: s.activeScheduleId } };
   }
   return { ok: true, message: await executeRemoteCommand(command, recorder, expiresAt) };
@@ -119,7 +119,7 @@ export const executeRemoteCommand = async (command: RemoteCommand, recorder: Rec
       }));
       if (!slides.length) throw new Error("Enter some text first.");
       await s.stageLowerThird([...s.settings.lowerThird.slides, ...slides], slides[0].id);
-      return `${slides.length} text slide(s) staged. Check the cue, then tap Show staged text.`;
+      return `${slides.length} slide(s) ready. Double-click a slide to show it live.`;
     }
     case "scripture-stage": case "scripture-live": {
       const libraryId = s.settings.scriptureSourceId;
@@ -138,7 +138,7 @@ export const executeRemoteCommand = async (command: RemoteCommand, recorder: Rec
         return `${title} is in Preview and live on Program.`;
       }
       await current.stageLowerThird([...current.settings.lowerThird.slides, ...slides], slides[0].id);
-      return `${sanitizeScriptureText(result.reference)} staged in Preview.`;
+      return `${sanitizeScriptureText(result.reference)} slides ready.`;
     }
     case "text-live":
       if (!s.settings.lowerThird.activeSlideId) throw new Error("Stage text or Scripture first.");
@@ -149,7 +149,7 @@ export const executeRemoteCommand = async (command: RemoteCommand, recorder: Rec
       const lower = s.settings.lowerThird;
       const current = lower.slides.find(slide => slide.id === (command.live ? lower.programSlideId : lower.activeSlideId));
       if (!current) throw new Error("Choose a slide first.");
-      const deck = current.deckId ? lower.slides.filter(slide => slide.deckId === current.deckId) : [current];
+      const deck = current.deckId ? lower.slides.filter(slide => slide.deckId === current.deckId) : lower.slides.filter(slide => !slide.deckId);
       const next = deck[deck.indexOf(current) + command.direction];
       if (!next) throw new Error(command.direction === 1 ? "This is the last slide in this presentation." : "This is the first slide in this presentation.");
       await cue(next.id, command.live); return command.live ? "Slide is live." : "Slide staged in Preview.";

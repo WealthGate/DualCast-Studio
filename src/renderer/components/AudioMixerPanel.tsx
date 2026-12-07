@@ -98,13 +98,14 @@ const InputLineControls: React.FC<{
   line: AudioInputLine;
   meterId: string;
   enabled: boolean;
+  sharedDriver?: string | null;
   devices: MicrophoneDevice[];
   onChange: (update: Partial<AudioInputLine>) => void;
   onRemove?: () => void;
   openSettings?: boolean;
   vertical: boolean;
   onVst: () => void;
-}> = ({ line, meterId, enabled, devices, onChange, onRemove, openSettings, vertical, onVst }) => {
+}> = ({ line, meterId, enabled, devices, sharedDriver, onChange, onRemove, openSettings, vertical, onVst }) => {
   const [draftName, setDraftName] = useState(line.name);
   const nameInput = useRef<HTMLInputElement>(null);
   useEffect(() => setDraftName(line.name), [line.name]);
@@ -132,15 +133,15 @@ const InputLineControls: React.FC<{
               onChange={event => setDraftName(event.target.value)} onBlur={event => saveName(event.currentTarget.value)}
               onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
           </label> : null}
-          <label>
+          {!sharedDriver && <label>
             Device
             <select aria-label={`${line.name} device`} value={selected ?? ""}
               onChange={event => onChange({ deviceId: event.target.value || null, channel: null })}>
               <option value="">System default</option>
               {deviceMissing ? <option value={selected!}>{asio ? "ASIO · " + asio.name : "Disconnected input"}</option> : null}
-              {devices.map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
+              {devices.filter(device => !device.asio || device.deviceId === selected).map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
             </select>
-          </label>
+          </label>}
           <label>
             Channel
             {asio ? <select aria-label={`${line.name} channel`} value={asio.channel}
@@ -191,7 +192,7 @@ const AudioMixerPanel: React.FC = () => {
       const drivers = await window.dualcast.asio.list();
       setAsioDevices(drivers.map(asio => ({ deviceId: asioInput(asio.name, 1), asio,
         label: `ASIO · ${asio.name} (${asio.inputs.length} in / ${asio.outputs} out)` })));
-      setAsioStatus(drivers.length ? "Choose an ASIO device and input channel in each mixer line’s settings."
+      setAsioStatus(drivers.length ? "Choose the shared interface under ASIO, then assign each line its input channel."
         : "No available ASIO inputs. Connect the interface, install its 64-bit ASIO driver and scan again.");
     } catch { setAsioStatus("Could not scan ASIO drivers. Open the mixer in the main studio window and try again."); }
     finally { setScanning(false); }
@@ -257,6 +258,33 @@ const AudioMixerPanel: React.FC = () => {
     try { await updateSettings(patch); }
     catch { setSettingsError("Could not save the mixer change. Try again."); }
   };
+  const activeDriver = settings.asioDriver;
+  useEffect(() => {
+    if (!activeDriver || !window.dualcast.asio) return;
+    let cancelled = false;
+    // The active driver publishes its channel catalog after it starts capture.
+    const timer = setTimeout(() => void window.dualcast.asio!.list(activeDriver).then(devices => {
+      const asio = devices[0];
+      if (!cancelled && asio) setAsioDevices(old => [...old.filter(d => d.asio?.name !== asio.name),
+        { deviceId: asioInput(asio.name, 1), asio, label: `ASIO · ${asio.name} (${asio.inputs.length} in / ${asio.outputs} out)` }]);
+    }).catch(() => {}), 1200);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [activeDriver]);
+  const hardware = asioDevices.find(device => device.asio?.name === activeDriver)?.asio;
+  const chooseDriver = (name: string) => {
+    const state = useAppStore.getState().settings;
+    const current = state.audioInputLines ?? [];
+    const count = asioDevices.find(device => device.asio?.name === name)?.asio?.inputs.length ?? 0;
+    const route = (id: string | null, channel: number | null | undefined, index: number) => {
+      if (!name) return null;
+      const previous = parseAsioInput(id)?.channel ?? channel;
+      return asioInput(name, previous && previous <= count ? previous : index + 1);
+    };
+    void saveSettings({ asioDriver: name || null, asioSampleRate: 0, microphoneDeviceId: route(state.microphoneDeviceId, state.microphoneChannel, 0),
+      microphoneChannel: null, audioInputLines: current.map((line, index) => ({
+        ...line, deviceId: route(line.deviceId, line.channel, index + 1), channel: null
+      })) });
+  };
   const editLine = (id: string, update: Partial<AudioInputLine>) => {
     const current = useAppStore.getState().settings.audioInputLines ?? [];
     void saveSettings({ audioInputLines: current.map(line => line.id === id ? { ...line, ...update } : line) });
@@ -266,7 +294,9 @@ const AudioMixerPanel: React.FC = () => {
     const current = currentSettings.audioInputLines ?? [];
     if (current.length >= maxAdditionalAudioInputs) return;
     const usedDevices = new Set([currentSettings.microphoneDeviceId, ...current.map(line => line.deviceId)]);
-    const deviceId = microphones.find(device => !usedDevices.has(device.deviceId))?.deviceId ?? null;
+    let channel = 1;
+    while (activeDriver && usedDevices.has(asioInput(activeDriver, channel))) channel++;
+    const deviceId = activeDriver ? asioInput(activeDriver, channel) : microphones.find(device => !usedDevices.has(device.deviceId))?.deviceId ?? null;
     const id = crypto.randomUUID();
     let number = 2;
     while (current.some(line => line.name === `Input ${number}`)) number += 1;
@@ -333,7 +363,32 @@ const AudioMixerPanel: React.FC = () => {
           <AudioPluginsPanel
             target={vstTargets.some(item => item.id === vstTarget) ? vstTarget : "master"} targets={vstTargets} onTargetChange={setVstTarget} />
         </MixerMenu>
-        {window.dualcast?.asio && <button type="button" className="btn btn-outline" disabled={scanning} onClick={scanAsio}>{scanning ? "Scanning…" : "Find ASIO inputs"}</button>}
+        {window.dualcast?.asio && <MixerMenu title="ASIO" label="ASIO device and settings">
+          <p className="field-help">Choose one interface for all mixer inputs. Assign each microphone or instrument its channel in the mixer.</p>
+          <button type="button" disabled={scanning} onClick={scanAsio}>{scanning ? "Scanning…" : "Find ASIO devices"}</button>
+          <label>Input device for all lines
+            <select value={activeDriver ?? ""} onChange={e => chooseDriver(e.target.value)}>
+              <option value="">Individual input devices</option>
+              {activeDriver && !hardware && <option value={activeDriver}>{activeDriver}</option>}
+              {asioDevices.map(device => <option key={device.deviceId} value={device.asio!.name}>{device.label}</option>)}
+            </select>
+          </label>
+          {activeDriver && <>
+            <label>Audio safety buffer
+              <select value={settings.asioBufferMs ?? 100} onChange={e => void saveSettings({ asioBufferMs: Number(e.target.value) })}>
+                <option value={60}>60 ms</option><option value={100}>100 ms</option><option value={160}>160 ms</option>
+              </select>
+            </label>
+            <label>Capture sample rate
+              <select value={settings.asioSampleRate ?? 0} onChange={e => void saveSettings({ asioSampleRate: Number(e.target.value) })}>
+                <option value={0}>Automatic</option>
+                {[...new Set([...(hardware?.rates ?? []), ...(settings.asioSampleRate ? [settings.asioSampleRate] : [])])].map(rate => <option key={rate} value={rate}>{rate} Hz</option>)}
+              </select>
+            </label>
+            <button type="button" onClick={() => void window.dualcast.asio!.panel(activeDriver).catch(() => setAsioStatus("Could not open the driver control panel."))}>Open driver control panel</button>
+            <p className="field-help">A larger safety buffer adds delay and tolerates longer interruptions. Changing the sample rate or driver settings can briefly interrupt capture.</p>
+          </>}
+        </MixerMenu>}
         <button type="button" className="btn btn-outline" onClick={addLine}
           disabled={lines.length >= maxAdditionalAudioInputs}>Add input line</button>
       </div>
@@ -360,7 +415,7 @@ const AudioMixerPanel: React.FC = () => {
             onChange={masterAudioGain => { void saveSettings({ masterAudioGain }); }} />
         </div>
         <section className="mixer-inputs" aria-label="Audio input lines">
-          <InputLineControls meterId="microphone" devices={[...microphones, ...asioDevices]} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
+          <InputLineControls meterId="microphone" sharedDriver={activeDriver} devices={[...microphones, ...asioDevices]} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
             line={{ id: "microphone", name: "Primary microphone", deviceId: settings.microphoneDeviceId === "default" ? null : settings.microphoneDeviceId,
               channel: settings.microphoneChannel ?? null, gain: settings.microphoneGain,
               muted: settings.microphoneMuted ?? false, preset: settings.microphonePreset ?? "clean", effectStrength: settings.microphoneEffectStrength }}
@@ -374,7 +429,7 @@ const AudioMixerPanel: React.FC = () => {
             }); }}
           />
           {lines.map(line => <InputLineControls key={line.id} line={line} meterId={audioInputMeterId(line.id)}
-            enabled={microphoneEnabled} devices={[...microphones, ...asioDevices]} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
+            enabled={microphoneEnabled} sharedDriver={activeDriver} devices={[...microphones, ...asioDevices]} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
             onChange={patch => editLine(line.id, patch)} onRemove={() => {
               const current = useAppStore.getState().settings.audioInputLines ?? [];
               void saveSettings({ audioInputLines: current.filter(input => input.id !== line.id) });

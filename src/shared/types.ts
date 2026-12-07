@@ -326,6 +326,9 @@ export type Settings = {
   captureEncoder?: StreamingEncoder;
   frameRate: FrameRatePreset;
   audioMode: AudioMode;
+  asioDriver?: string | null;
+  asioBufferMs?: number;
+  asioSampleRate?: number;
   microphoneDeviceId: string | null;
   microphoneGain: number;
   microphoneMuted?: boolean;

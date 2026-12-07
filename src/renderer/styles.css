@@ -4199,3 +4199,4 @@ body.projection-mode, body.projection-mode * { cursor: none !important; }
 .program-display-menu strong, .program-display-menu p { padding: 4px 8px; margin: 0; }
 [data-layout-locked] :is(.dock-zone-resizer,.dock-group-resizer,.dock-tab,.floating-dock-title){cursor:default}
 [data-layout-locked] :is(.dock-grip,.floating-dock-resize){visibility:hidden}
+.scripture-verse-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(2.4rem,1fr));gap:.25rem;max-height:9rem;overflow:auto}.scripture-verse-grid [aria-pressed=true] {outline:2px solid var(--accent);outline-offset:-2px}

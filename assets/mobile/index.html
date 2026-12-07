@@ -36,6 +36,7 @@
         <div class="picture"><img id="program-image" alt="Live Program confidence monitor" hidden><div id="monitor-note">Waiting for Program picture…</div></div>
         <div class="status-strip"><span id="stream-state">STREAM IDLE</span><span id="record-state">REC OFF</span><span id="output-state">PROGRAM</span></div>
       </section>
+      <div class="card form-card"><p id="live-slide" class="muted"></p><div class="two-grid"><button id="previous-slide" data-control>← Previous</button><button id="next-slide" data-control>Next →</button></div></div>
       <div id="toast" class="toast" role="status" aria-live="polite">Choose a control below.</div>
       </div><div class="workspace">
       <section id="tab-live" class="tab-panel">
@@ -47,37 +48,35 @@
       </section>
       <section id="tab-text" class="tab-panel" hidden>
         <h2>Text & lyrics</h2>
-        <details class="task-guide"><summary>Type lyrics or show a lower third</summary><p>For lyrics, enter one line per row and choose Lines per slide. For a speaker, enter their name under Title / speaker name and their role in Message or lyrics. Select Stage in Preview and review Presentation cues. Select Show staged text to go live. Use Next live to advance or Hide lower third to remove the overlay.</p></details>
-        <form id="text-form" class="card form-card"><label for="text-title">Title / speaker name</label><input id="text-title" maxlength="120" placeholder="Welcome / Pastor Daniel"><label for="text-body">Message or lyrics</label><textarea id="text-body" rows="5" maxlength="10000" required placeholder="Welcome to today’s service…"></textarea><label for="text-lines">Lines per slide<select id="text-lines"><option value="2">2 lines</option><option value="3">3 lines</option><option value="4">4 lines</option><option value="6">6 lines</option><option value="1">1 line</option></select></label><button class="primary" type="submit" data-control>Stage in Preview</button></form>
+        <details class="task-guide"><summary>Type lyrics or show a lower third</summary><p>For lyrics, enter one line per row and choose Lines per slide. For a speaker, enter their name under Title / speaker name and their role in Message or lyrics. Choose Create slides, then double-click or double-tap a slide to show it live. Use Next live to advance or Hide lower third to remove the overlay.</p></details>
+        <form id="text-form" class="card form-card"><label for="text-title">Title / speaker name</label><input id="text-title" maxlength="120" placeholder="Welcome / Pastor Daniel"><label for="text-body">Message or lyrics</label><textarea id="text-body" rows="5" maxlength="10000" required placeholder="Welcome to today’s service…"></textarea><label for="text-lines">Lines per slide<select id="text-lines"><option value="2">2 lines</option><option value="3">3 lines</option><option value="4">4 lines</option><option value="6">6 lines</option><option value="1">1 line</option></select></label><button class="primary" type="submit" data-control>Create slides</button></form>
       </section>
       <section id="tab-scripture" class="tab-panel" hidden>
         <h2>Scripture</h2>
-        <details class="task-guide"><summary>Show a Bible passage</summary><p>Enter a reference such as Psalm 23:1-6. Select Load into Preview, then review the passage under Presentation cues. Select Show staged text and use Next live to advance.</p></details>
+        <details class="task-guide"><summary>Show a Bible passage</summary><p>Enter a reference such as Psalm 23:1-6. Choose Load slides to read the passage. Double-click a slide or verse number to go live. Use Previous and Next below Program.</p></details>
         <div class="card form-card">
           <div class="two-grid"><label>Book<select id="bible-book"></select></label><label>Chapter<select id="bible-chapter"></select></label></div>
           <div id="verse-grid" aria-label="Verses"></div>
           <button id="load-bible" type="button" data-control>Refresh Bible books</button>
         </div>
-        <form id="scripture-form" class="card form-card"><label for="reference">Bible reference</label><input id="reference" maxlength="160" required value="John 3:16-18" placeholder="Psalm 23:1-6"><span id="scripture-source" class="muted"></span><button class="primary" type="submit" data-control>Load into Preview</button><button id="verse-live" type="button" data-control>Show reference live</button></form>
+        <form id="scripture-form" class="card form-card"><label for="reference">Bible reference</label><input id="reference" maxlength="160" required value="John 3:16-18" placeholder="Psalm 23:1-6"><span id="scripture-source" class="muted"></span><button class="primary" type="submit" data-control>Load slides</button><button id="verse-live" type="button" data-control>Show reference live</button></form>
       </section>
       <section id="tab-service" class="tab-panel" hidden>
         <div class="section-heading"><h2>Service library</h2><button id="load-service" data-control>Refresh</button></div>
-        <details class="task-guide"><summary>Find a prepared cue</summary><p>Choose a collection under Browse, search for a song or cue and select a slide. Stage in Preview to prepare it, or select Show live to put it on Program immediately.</p></details>
+        <details class="task-guide"><summary>Find a prepared cue</summary><p>Choose a collection under Browse, search for a song or cue and select a slide. Double-click a slide or select it and choose Show live.</p></details>
         <div class="card form-card">
           <label>Browse<select id="service-group"></select></label>
           <label>Find a cue<input id="cue-search" type="search" placeholder="Song, hymn, sermon or slide text"></label>
           <label>Service item<select id="service-item"></select></label>
-          <label id="section-label">Slide or verse<select id="service-slide"></select></label>
+          <select id="service-slide" hidden aria-label="Selected service slide"></select><div id="service-cards" class="slide-list" aria-label="Service slides"></div>
           <p id="service-detail" class="hint" aria-live="polite"></p>
-          <div class="two-grid"><button id="service-preview" data-control>Stage in Preview</button><button id="service-live" class="primary" data-control>Show live</button></div>
+          <div class="two-grid"><button id="service-live" class="primary" data-control>Show live</button></div>
         </div>
       </section>
       <section id="cue-panel" class="card form-card" hidden>
-        <div class="section-heading"><h2>Presentation cues</h2><span class="eyebrow">PREVIEW → LIVE</span></div>
-        <label for="slide">Saved text, lyrics & scripture</label><select id="slide"></select><p id="slide-preview" class="slide-copy"></p>
-        <div class="two-grid"><button id="cue-slide" data-control>Stage selected</button><button id="show-text" class="primary" data-control>Show staged text</button></div>
-        <p id="live-slide" class="muted"></p>
-        <div class="two-grid"><button id="previous-slide" data-control>← Previous live</button><button id="next-slide" data-control>Next live →</button></div>
+        <h2>Presentation slides</h2><p class="muted">Double-click or double-tap a slide to show it live.</p>
+        <select id="slide" hidden aria-label="Selected slide"></select><div id="slide-cards" class="slide-list" aria-label="Presentation slides"></div>
+        <button id="selected-live" class="primary" data-control>Show selected slide live</button>
         <button id="hide-lower" data-control>Hide lower third</button>
       </section>
       <section id="tab-ticker" class="tab-panel" hidden>

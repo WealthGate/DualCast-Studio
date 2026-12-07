@@ -7,15 +7,16 @@ import type { AsioDevice, AsioPacket } from "../../src/shared/asio";
 export function registerAsio(studio: WebContents) {
   if (process.platform !== "win32") return;
   const helper = path.join(app.isPackaged ? process.resourcesPath : path.join(app.getAppPath(), "assets"), "asio", "OpenChurch.Asio.exe");
-  const sessions = new Map<string, { stop(): void; name: string; pending: number }>();
+  const sessions = new Map<string, { panel(): void; stop(): void; name: string; pending: number }>();
   const known = new Map<string, AsioDevice>();
   const guard = (sender: WebContents) => { if (sender !== studio) throw Error("Open ASIO settings in the studio mixer."); };
   const query = async (args: string[]) => JSON.parse((await promisify(execFile)(helper, args, { windowsHide: true, timeout: 5000 })).stdout);
-  ipcMain.handle("asio:list", async event => {
+  ipcMain.handle("asio:list", async (event, selected?: string) => {
     guard(event.sender);
     const names: string[] = await query(["list"]);
     const result: AsioDevice[] = [];
     for (const name of names) {
+      if (selected && selected !== name) continue;
       if ([...sessions.values()].some(s => s.name === name)) {
         const active = known.get(name);
         if (active) result.push(active);
@@ -29,11 +30,18 @@ export function registerAsio(studio: WebContents) {
     }
     return result;
   });
-  ipcMain.handle("asio:start", async (event, name: string, token: string) => {
+  ipcMain.handle("asio:panel", async (event, name: string) => {
+    guard(event.sender);
+    const active = [...sessions.values()].find(s => s.name === name);
+    if (active) { active.panel(); return; }
+    if (typeof name !== "string" || !(await query(["list"])).includes(name)) throw Error("ASIO driver unavailable.");
+    await promisify(execFile)(helper, ["panel", name], { windowsHide: true });
+  });
+  ipcMain.handle("asio:start", async (event, name: string, token: string, rateHint?: number) => {
     guard(event.sender);
     if (typeof name !== "string" || name.length > 512 || !/^[\w-]{1,64}$/.test(token) || sessions.has(token)) throw Error("Invalid ASIO selection.");
-    const child = spawn(helper, ["capture", name], { windowsHide: true });
-    const session = { name, pending: 0, stop: () => { sessions.delete(token); child.kill(); } };
+    const child = spawn(helper, ["capture", name, String(Number.isInteger(rateHint) ? rateHint : 0)], { windowsHide: true });
+    const session = { name, panel: () => { child.stdin.write("panel\n"); }, pending: 0, stop: () => { sessions.delete(token); child.kill(); } };
     sessions.set(token, session);
     let rate = 0, channels = 0, message = "";
     let remainder = Buffer.alloc(0);
@@ -61,9 +69,9 @@ export function registerAsio(studio: WebContents) {
         if (rate < 8000 || rate > 192000 || channels < 1 || channels > 1024) { fail(); return; }
         data = data.subarray(8);
       }
-      const bytes = channels * 4 * Math.ceil(rate / 100);
+      const bytes = channels * 4 * Math.ceil(rate / 50);
       while (bytes && data.length >= bytes) {
-        if (session.pending < 6) {
+        if (session.pending < 16) {
           session.pending++;
           send({ token, rate, channels, samples: new Float32Array(data.buffer.slice(data.byteOffset, data.byteOffset + bytes)) });
         }
@@ -84,6 +92,7 @@ export function registerAsio(studio: WebContents) {
   studio.on("did-start-loading", stopAll);
   studio.once("destroyed", () => {
     stopAll();
+    ipcMain.removeHandler("asio:panel");
     ipcMain.removeHandler("asio:start");
     ipcMain.removeHandler("asio:list");
     ipcMain.off("asio:stop", stop);

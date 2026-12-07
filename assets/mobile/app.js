@@ -16,8 +16,11 @@
     if (!state?.tickers.length) $("ticker-form").querySelector("button").disabled = true;
     const item = entries.find(item => item.id === $("service-item").value);
     if (!item || item.kind === "note" || (item.kind !== "scene" && !$("service-slide").options.length)) {
-      $("service-live").disabled = $("service-preview").disabled = true;
+      $("service-live").disabled = true;
     }
+    $("selected-live").disabled = !connected || busy || !$("slide").value;
+    $("previous-slide").disabled = !connected || busy || !navigation(-1);
+    $("next-slide").disabled = !connected || busy || !navigation(1);
   };
   const setConnected = value => {
     if (value && !connected && !monitorPaused) { $("monitor-note").textContent = "Waiting for Program picture…"; $("monitor-note").hidden = false; }
@@ -52,6 +55,7 @@
   }
   function showLogin() {
     sessionEpoch++;
+    state = null; slideKey = ""; $("slide-cards").replaceChildren(); $("service-cards").replaceChildren();
     books = []; services = []; entries = []; lastVerse = "";
     for (const id of ["service-group", "service-item", "service-slide", "verse-grid", "bible-book", "bible-chapter"]) $(id).replaceChildren();
     $("service-detail").textContent = "";
@@ -91,7 +95,7 @@
         for (const slide of state.slides) {
           const id = slide.deckId || slide.id;
           if (!decks.has(id)) decks.set(id, { id, title: slide.deckTitle || slide.title || slide.reference || slide.text.slice(0, 55), kind: "deck", choices: [], ids: [] });
-          decks.get(id).choices.push([slide.reference, slide.text].filter(Boolean).join(" ").slice(0, 100));
+          decks.get(id).choices.push([slide.reference, slide.text].filter(Boolean).join("\n"));
           decks.get(id).ids.push(slide.id);
         }
         services.push({ id: "queue", label: "Prepared slides", items: [...decks.values()] });
@@ -139,7 +143,7 @@
     const choices = item?.choices || [];
     const query = $("cue-search").value.trim().toLocaleLowerCase();
     options($("service-slide"), choices.map((text, i) => ({ id: String(i), label: (i + 1) + " · " + text })), String(Math.max(0, choices.findIndex(text => text.toLocaleLowerCase().includes(query)))));
-    $("section-label").hidden = !choices.length;
+    cards("service-cards", "service-slide", choices, () => playService(true));
     $("service-detail").textContent = item?.note || (item ? item.kind === "scene" ? "Scene cue" : "" : "No matching service items.");
     availability();
   }
@@ -159,7 +163,7 @@
   $("service-group").onchange = renderItems;
   $("cue-search").oninput = renderItems;
   $("service-item").onchange = renderServiceSlides;
-  $("service-preview").onclick = () => playService(false);
+
   $("service-live").onclick = () => playService(true);
   $("verse-live").onclick = () => { if ($("reference").reportValidity()) command({ action: "scripture-live", reference: $("reference").value }); };
   function render(next) {
@@ -198,17 +202,16 @@
       }));
       if (!state.scenes.some(scene => scene.enabled)) $("scenes").append(element("p", "Create scenes and add cameras on the desktop to begin.", "hint"));
     }
-    const nextSlideKey = JSON.stringify([state.slides, state.activeSlideId]);
+    const nextSlideKey = JSON.stringify([state.slides, state.activeSlideId, state.programSlideId]);
     if (nextSlideKey !== slideKey) {
       slideKey = nextSlideKey;
       const selected = lastActiveSlideId === state.activeSlideId && state.slides.some(slide => slide.id === $("slide").value) ? $("slide").value : state.activeSlideId;
       lastActiveSlideId = state.activeSlideId;
       options($("slide"), state.slides.map(slide => ({ id: slide.id, label: (slide.deckTitle || slide.reference || slide.title || slide.kind || "Text") + " · " + slide.text.slice(0, 55) })), selected);
-      updateSlidePreview();
+      cards("slide-cards", "slide", state.slides.map(s => [s.reference || s.title, s.text].filter(Boolean).join("\n")), showSelected);
     }
     const liveSlide = state.slides.find(slide => slide.id === state.programSlideId);
-    const staged = state.slides.find(slide => slide.id === state.activeSlideId);
-    $("live-slide").textContent = "Staged: " + (staged?.reference || staged?.text.slice(0, 80) || "None") + " · Live: " + (liveSlide?.reference || liveSlide?.text.slice(0, 80) || "None");
+    $("live-slide").textContent = "Program · " + (liveSlide ? [liveSlide.reference, liveSlide.text].filter(Boolean).join(" ") : $("program-name").textContent);
     const nextTickerKey = JSON.stringify(state.tickers.map(ticker => [ticker.id, ticker.name]));
     if (nextTickerKey !== tickerKey) {
       tickerKey = nextTickerKey;
@@ -218,9 +221,47 @@
     $("ticker-empty").hidden = state.tickers.length > 0;
     availability();
   }
-  function updateSlidePreview() {
-    const slide = state?.slides.find(slide => slide.id === $("slide").value);
-    $("slide-preview").textContent = slide ? [slide.reference, slide.text].filter(Boolean).join("\n\n") : "No presentation slides yet. Stage text or load Scripture.";
+  function showSelected() {
+    if ($("slide").value) command({ action: "slide-cue", slideId: $("slide").value, live: true });
+  }
+  function cards(id, selectId, texts, goLive) {
+    const list = $(id), select = $(selectId);
+    list.replaceChildren(...texts.map((text, i) => {
+      const button = element("button", undefined, "slide-card");
+      button.dataset.control = "";
+      button.setAttribute("aria-pressed", String(i === select.selectedIndex));
+      const live = selectId === "slide" && select.options[i].value === state.programSlideId;
+      button.append(element("small", (live ? "ON PROGRAM · " : "") + "Slide " + (i + 1)), element("span", text));
+      let last = -Infinity;
+      button.onclick = event => {
+        select.selectedIndex = i;
+        list.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        const now = performance.now();
+        if ((event.detail === 0 && event.isTrusted) || event.detail === 2 || now - last <= 450) { last = -Infinity; goLive(); }
+        else last = now;
+      };
+      return button;
+    }));
+  }
+  function navigation(direction) {
+    if (!state) return null;
+    const live = state.slides.find(slide => slide.id === state.programSlideId);
+    if (live) {
+      const deck = live.deckId ? state.slides.filter(s => s.deckId === live.deckId) : state.slides.filter(s => !s.deckId);
+      if (deck[deck.indexOf(live) + direction]) return { action: "slide-step", direction, live: true };
+      const pos = /^(.*) (\d+):(\d+)$/.exec(live.reference || "");
+      if (pos) {
+        const chapter = books.find(b => b.name.toLowerCase() === pos[1].toLowerCase())?.chapters.find(c => c.number === Number(pos[2]));
+        const verses = chapter?.verses || Array.from({length: chapter?.count || 0}, (_, i) => i + 1);
+        const index = verses.indexOf(Number(pos[3]));
+        if (index >= 0 && verses[index + direction]) return {action: "scripture-live", reference: pos[1] + " " + pos[2] + ":" + verses[index + direction]};
+      }
+      return null;
+    }
+    const scenes = state.scenes.filter(scene => scene.enabled);
+    const i = scenes.findIndex(scene => scene.id === state.programSceneId);
+    return i >= 0 && scenes[i + direction] ? {action:"scene-live", sceneId:scenes[i + direction].id} : null;
   }
   function loadTicker() {
     selectedTicker = $("ticker-source").value;
@@ -289,11 +330,10 @@
   $("record").onclick = () => command({ action: "record", enabled: !state.isRecording }, state.isRecording ? ["Stop recording?", "The studio computer will finish and save the current recording."] : null);
   $("text-form").onsubmit = event => { event.preventDefault(); command({ action: "text-stage", title: $("text-title").value, text: $("text-body").value, lines: Number($("text-lines").value) }); };
   $("scripture-form").onsubmit = event => { event.preventDefault(); command({ action: "scripture-stage", reference: $("reference").value }); };
-  $("slide").onchange = updateSlidePreview;
-  $("cue-slide").onclick = () => command({ action: "slide-cue", slideId: $("slide").value, live: false });
-  $("show-text").onclick = () => command({ action: "text-live" });
-  $("previous-slide").onclick = () => command({ action: "slide-step", direction: -1, live: true });
-  $("next-slide").onclick = () => command({ action: "slide-step", direction: 1, live: true });
+  $("selected-live").onclick = showSelected;
+  for (const [id, direction] of [["previous-slide", -1], ["next-slide", 1]]) {
+    $(id).onclick = () => { const next = navigation(direction); if (next) command(next); };
+  }
   $("hide-lower").onclick = () => command({ action: "lower-third", enabled: state.lowerThirdHidden });
   $("clear-text").onclick = () => command({ action: "text-clear" });
   document.querySelectorAll("[data-mode]").forEach(button => button.onclick = () => command({ action: "text-mode", mode: button.dataset.mode }));

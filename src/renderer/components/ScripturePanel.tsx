@@ -433,6 +433,14 @@ const ScripturePanel: React.FC = () => {
             <button type="button" className="btn btn-outline" disabled={loading} onClick={() => void jumpToVerse()}>Jump live</button>
           </label>
         </div>
+        <div className="scripture-verse-grid" aria-label="Choose a verse to show live">
+          {verseOptions.map(verse => <button key={verse} type="button" disabled={loading}
+            aria-label={`${selectedBook} ${selectedChapter}:${verse}`} aria-pressed={verse === startVerse}
+            title="Double-click or press Enter to show this verse live"
+            onClick={() => { setStartVerse(verse); setEndVerse(verse); setJumpVerse(String(verse)); }}
+            onDoubleClick={() => void fetchVerse(`${selectedBook} ${selectedChapter}:${verse}`, true)}
+            onKeyDown={e => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); void fetchVerse(`${selectedBook} ${selectedChapter}:${verse}`, true); } }}>{verse}</button>)}
+        </div>
         <div className="scripture-action-grid">
           <button className="btn btn-primary" onClick={() => void showSelectedVerses()} disabled={loading || !verseOptions.length}>
             {loading ? "Working..." : "Show Live (Enter)"}

@@ -4,7 +4,7 @@ import { captureAsioInput } from "../asioCapture";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("opens one driver and routes independent mono inputs, including inputs above eight", () => {
+it("opens one driver and routes independent mono inputs, including inputs above eight", async () => {
   let receive!: (packet: AsioPacket) => void;
   const unsubscribe = vi.fn();
   const api = {
@@ -14,7 +14,7 @@ it("opens one driver and routes independent mono inputs, including inputs above 
   const outputs: Float32Array[] = [];
   class Context {
     state = "running";
-    currentTime = 0;
+    audioWorklet = { addModule: async () => {} };
     resume = async () => {};
     close = async () => {};
     createMediaStreamDestination() { return { stream: { getTracks: () => [] } }; }
@@ -25,12 +25,17 @@ it("opens one driver and routes independent mono inputs, including inputs above 
     }
     createBufferSource() { return { connect() {}, start() {} }; }
   }
+  vi.stubGlobal("AudioWorkletNode", class {
+    port = { postMessage: (samples: Float32Array) => outputs.push(samples), close() {} };
+    connect() {}
+    disconnect() {}
+  });
   vi.stubGlobal("window", { dualcast: { asio: api } });
   vi.stubGlobal("AudioContext", Context);
   const lead = vi.fn(), keys = vi.fn();
   const first = captureAsioInput("Interface", 2, lead);
   const second = captureAsioInput("Interface", 10, keys);
-  expect(api.start).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(api.start).toHaveBeenCalledTimes(1));
   receive({ token: api.start.mock.calls[0][1], rate: 48000, channels: 10, samples: Float32Array.from({ length: 20 }, (_, i) => i) });
   expect(Array.from(outputs[0])).toEqual([1, 11]);
   expect(Array.from(outputs[1])).toEqual([9, 19]);

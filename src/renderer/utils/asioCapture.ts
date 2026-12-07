@@ -1,13 +1,27 @@
 import type { AsioApi, AsioPacket } from "../../shared/asio";
 
-type Sink = { channel: number; output: MediaStreamAudioDestinationNode; report: (stream: MediaStream | null, issue?: string) => void; ready: boolean };
+import { ASIO_WORKLET_URL } from "../../shared/asio";
+import processorUrl from "./asioProcessor.js?url";
+
+let bufferMs = 100;
+let requestedRate = 0;
+export function configureAsio(buffer: number, rate: number) {
+  bufferMs = buffer;
+  const restart = requestedRate !== rate;
+  requestedRate = rate;
+  drivers.forEach(driver => driver.configure(restart));
+}
+
+type Sink = { node?: AudioWorkletNode; channel: number; output: MediaStreamAudioDestinationNode; report: (stream: MediaStream | null, issue?: string) => void; ready: boolean };
 const drivers = new Map<string, ReturnType<typeof openDriver>>();
 
 function openDriver(name: string, api: AsioApi) {
-  const token = crypto.randomUUID();
+  let token = crypto.randomUUID();
   const context = new AudioContext();
   const sinks = new Set<Sink>();
-  let nextTime = 0;
+  let stopped = false;
+  let loaded = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
   let failure = "";
   const fail = (message: string) => {
     failure = message;
@@ -15,33 +29,64 @@ function openDriver(name: string, api: AsioApi) {
   };
   const onPacket = (packet: AsioPacket) => {
     if (packet.token !== token) return;
-    if ("error" in packet) { fail(packet.error); return; }
+    if ("error" in packet) {
+      fail(packet.error);
+      clearTimeout(retry);
+      retry = setTimeout(restart, 2000);
+      return;
+    }
     const { samples, channels, rate } = packet;
     const frames = samples.length / channels;
-    if (context.state !== "running") return;
-    const now = context.currentTime;
-    if (nextTime < now + 0.005) nextTime = now + 0.04;
-    if (nextTime > now + 0.2) return;
+    if (!loaded) return;
     for (const sink of sinks) {
       if (sink.channel < 1 || sink.channel > channels) {
         if (!sink.ready) { sink.ready = true; sink.report(null, "This input is unavailable on the connected ASIO interface."); }
         continue;
       }
-      const audio = context.createBuffer(1, frames, rate);
-      const mono = audio.getChannelData(0);
+      if (!sink.node) {
+        sink.node = new AudioWorkletNode(context, "openchurch-asio-input", {
+          numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { rate, bufferMs }
+        });
+        sink.node.connect(sink.output);
+      }
+      const mono = new Float32Array(frames);
       for (let i = 0; i < frames; i++) mono[i] = samples[i * channels + sink.channel - 1];
-      const node = context.createBufferSource();
-      node.buffer = audio;
-      node.connect(sink.output);
-      node.start(nextTime);
+      sink.node.port.postMessage(mono, [mono.buffer]);
       if (!sink.ready) { sink.ready = true; sink.report(sink.output.stream); }
     }
-    nextTime += frames / rate;
+
   };
-  const unsubscribe = api.subscribe(token, onPacket);
-  void context.resume().catch(() => fail("ASIO audio could not start. Reselect the input."));
-  void api.start(name, token).catch(e => fail(String(e)));
+  let unsubscribe = api.subscribe(token, onPacket);
+  const start = () => {
+    failure = "";
+    void api.start(name, token, requestedRate).catch(e => fail(String(e)));
+  };
+  const discardNode = (sink: Sink) => {
+    sink.node?.port.postMessage("stop");
+    sink.node?.disconnect();
+    sink.node?.port.close();
+    sink.node = undefined;
+    sink.ready = false;
+  };
+  function restart() {
+    if (stopped || !loaded) return;
+    clearTimeout(retry);
+    unsubscribe();
+    api.stop(token);
+    token = crypto.randomUUID();
+    unsubscribe = api.subscribe(token, onPacket);
+    sinks.forEach(discardNode);
+    start();
+  }
+  const url = import.meta.env.PROD && location.protocol === "file:" ? ASIO_WORKLET_URL : processorUrl;
+  void Promise.all([context.resume(), context.audioWorklet.addModule(url)]).then(() => {
+    if (!stopped) { loaded = true; start(); }
+  }).catch(() => fail("Could not initialize ASIO audio playback."));
   return {
+    configure(reset: boolean) {
+      if (reset) restart();
+      else sinks.forEach(sink => sink.node?.port.postMessage(bufferMs));
+    },
     attach(channel: number, report: Sink["report"]) {
       const output = context.createMediaStreamDestination();
       output.channelCount = 1;
@@ -50,8 +95,11 @@ function openDriver(name: string, api: AsioApi) {
       if (failure) queueMicrotask(() => { if (sinks.has(sink)) report(null, failure); });
       return () => {
         sinks.delete(sink);
+        discardNode(sink);
         output.stream.getTracks().forEach(track => track.stop());
         if (sinks.size) return;
+        stopped = true;
+        clearTimeout(retry);
         unsubscribe();
         api.stop(token);
         void context.close();

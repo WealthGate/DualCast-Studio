@@ -52,14 +52,14 @@ The app adapts to portrait phones, landscape tablets, and larger iPads. More inc
 | Tab | Available controls |
 | --- | --- |
 | Live | Program confidence picture, Preview/Program labels, camera names within scenes, stage a scene, Go live, TAKE with Cut/Fade/Crossfade, black/restore, freeze/unfreeze |
-| Text | Announcements or pasted lyrics, lines per slide, private staging, saved slides, show staged text, previous/next live slide, lower-third visibility |
+| Text | Announcements or pasted lyrics, lines per slide, visible slide cards, double-click or double-tap to show a slide live, previous/next live slide, lower-third visibility |
 | Scripture | Load a reference using the desktop’s selected online provider or offline Bible library, review sanitized text, then show it live and navigate its slides |
 | Ticker | Edit scrolling text already on Program: message, speed, four directions, show/hide, pause/resume |
 | More | Start/stop recording, master Program volume from 0–100%, show/hide text, text only without the lower-third logo, theme/logo only, clear presentation text, installation, wake lock, share address |
 
 Scene buttons switch configured desktop scenes. Create scenes containing the desired cameras on the desktop first. This version does not add camera devices from the phone or provide PTZ camera movement.
 
-Staging text and Scripture leaves current live presentation text unchanged. **Show staged text** commits the current desktop Preview slide; the staged/live summary updates when another operator changes it. Previous/Next stays within that presentation and stops at either end. Scripture retains the desktop’s layout and branding.
+Choose **Create slides** for typed lyrics or **Load slides** for a Scripture passage. Read the cards and double-click or double-tap the one to show on Program. Keyboard users can focus a card and press Enter. Previous and Next beneath the Program monitor follow the live presentation. For a single Bible verse, the Scripture tab also supports adjacent verses in the loaded chapter. With no live presentation, the buttons switch between enabled scenes.
 
 Add a **Scrolling Text / Ticker** source to a desktop scene and TAKE it before using the Ticker tab. Mobile ticker edits update only the committed ticker and its saved source; they do not TAKE other Preview changes live. The configured style, logo, crop, and layout are retained.
 

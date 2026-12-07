@@ -25,6 +25,15 @@ if (!process.versions.electron) {
         const context=new AudioContext({sampleRate:48000});
         try { await context.audioWorklet.addModule('openchurch-audio://worklet/audio-plugin-worklet.js'); }
         catch(error) { throw Error(error.name + ': ' + error.message); }
+        await context.audioWorklet.addModule('openchurch-audio://worklet/asio-worklet.js');
+        const asio = new AudioWorkletNode(context, 'openchurch-asio-input', { numberOfInputs:0, outputChannelCount:[1], processorOptions:{rate:48000,bufferMs:60} });
+        const meter=context.createAnalyser(), silent=context.createGain();silent.gain.value=0;
+        asio.connect(meter);meter.connect(silent);silent.connect(context.destination);await context.resume();
+        asio.port.postMessage(new Float32Array(24000).fill(0.25));
+        await new Promise(resolve=>setTimeout(resolve,150));
+        const input=new Float32Array(meter.fftSize);meter.getFloatTimeDomainData(input);
+        if(Math.max(...input)<0.24)throw Error('Packaged ASIO processor did not render buffered audio');
+        asio.port.postMessage('stop');asio.disconnect();
         const node=new AudioWorkletNode(context,'openchurch-native-plugin',{outputChannelCount:[2],channelCount:2,channelCountMode:'explicit'});
         const tone=context.createOscillator(),analyser=context.createAnalyser(),quiet=context.createGain();
         quiet.gain.value=0;tone.connect(node);node.connect(analyser);analyser.connect(quiet);quiet.connect(context.destination);tone.start();await context.resume();

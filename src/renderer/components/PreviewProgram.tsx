@@ -28,6 +28,7 @@ import { fitToBounds, getOutputProfile } from "../../shared/recording";
 import { LowerThirdAnimation, LowerThirdSlide, MultiviewTile, Scene, SceneTransitionType, Source, SourceRect, WorkspaceViewMode } from "../../shared/types";
 import { publishAudioMeters } from "../audioMeterBus";
 import { updateProgramAudioMonitor } from "../utils/audioMonitoring";
+import { configureAsio } from "../utils/asioCapture";
 import { createAudioInputCapturePool } from "../utils/microphoneCapture";
 import { audioInputMeterId } from "../../shared/programAudio";
 
@@ -334,6 +335,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     return () => { image.onload = null; };
   }, [settings.lowerThird.backgroundImageUrl]);
 
+  useEffect(() => configureAsio(settings.asioBufferMs ?? 100, settings.asioSampleRate ?? 0), [settings.asioBufferMs, settings.asioSampleRate]);
   const microphoneEnabled = settings.audioMode === "microphone" || settings.audioMode === "both";
   useEffect(() => {
     const pool = createAudioInputCapturePool(() => setAudioInputRevision(revision => revision + 1), navigator.mediaDevices,

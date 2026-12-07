@@ -11,6 +11,7 @@ export default defineConfig({
     apply: "build",
     async generateBundle() {
       const source = await readFile(path.resolve(import.meta.dirname, "src/renderer/utils/audioPluginProcessor.js"), "utf8");
+      this.emitFile({ type: "asset", fileName: "asio-worklet.js", source: await readFile(path.resolve(import.meta.dirname, "src/renderer/utils/asioProcessor.js"), "utf8") });
       this.emitFile({ type: "asset", fileName: "audio-plugin-worklet.js", source });
     }
   }],

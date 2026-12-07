@@ -56,8 +56,9 @@ const subscribeOutputFrame = (channel: string, handler: (dataUrl: string) => voi
 };
 
 const asio: import("../src/shared/asio").AsioApi = {
-  list: () => ipcRenderer.invoke("asio:list"),
-  start: (name, token) => ipcRenderer.invoke("asio:start", name, token),
+  list: name => ipcRenderer.invoke("asio:list", name),
+  panel: name => ipcRenderer.invoke("asio:panel", name),
+  start: (name, token, rate) => ipcRenderer.invoke("asio:start", name, token, rate),
   stop: token => ipcRenderer.send("asio:stop", token),
   subscribe: (token, listener) => {
     const receive = (_event: Electron.IpcRendererEvent, packet: import("../src/shared/asio").AsioPacket) => {

@@ -125,6 +125,7 @@ const createStore = () => {
       streamResolution: "auto",
       frameRate: 30,
       audioMode: "system",
+      asioDriver: null, asioBufferMs: 100, asioSampleRate: 0,
       microphoneDeviceId: null,
       microphoneGain: 1,
       microphoneMuted: false,
@@ -172,6 +173,7 @@ const createStore = () => {
       streamResolution: { type: "string" },
       frameRate: { type: "number" },
       audioMode: { type: "string" },
+      asioDriver: { type: ["string", "null"] }, asioBufferMs: { type: "number" }, asioSampleRate: { type: "number" },
       microphoneDeviceId: { type: ["string", "null"] },
       microphoneGain: { type: "number" },
       microphoneMuted: { type: "boolean" },
@@ -347,6 +349,7 @@ export const getSettings = (): Settings => {
     scriptureSourceId: typeof stored.scriptureSourceId === "string" ? stored.scriptureSourceId : "online",
     hotkeys: stored.hotkeys ?? defaultHotkeys,
     trimModifier: stored.trimModifier ?? "Alt",
+    asioDriver: stored.asioDriver ?? null, asioBufferMs: stored.asioBufferMs ?? 100, asioSampleRate: stored.asioSampleRate ?? 0,
     microphoneDeviceId: typeof stored.microphoneDeviceId === "string" ? stored.microphoneDeviceId : null,
     microphoneGain: Number.isFinite(stored.microphoneGain) ? stored.microphoneGain : 1,
     microphoneMuted: stored.microphoneMuted === true,
@@ -422,6 +425,10 @@ export const sanitizeSettingsUpdate = (update: SettingsUpdate): SettingsUpdate =
   if (allowedAudio.includes(update.audioMode as AudioMode)) {
     sanitized.audioMode = update.audioMode;
   }
+
+  if (update.asioDriver === null || typeof update.asioDriver === "string" && update.asioDriver.length <= 512) sanitized.asioDriver = update.asioDriver;
+  if ([60, 100, 160].includes(update.asioBufferMs ?? -1)) sanitized.asioBufferMs = update.asioBufferMs;
+  if ([0, 32000, 44100, 48000, 88200, 96000, 176400, 192000].includes(update.asioSampleRate ?? -1)) sanitized.asioSampleRate = update.asioSampleRate;
 
   if (typeof update.microphoneDeviceId === "string" || update.microphoneDeviceId === null) {
     sanitized.microphoneDeviceId = update.microphoneDeviceId;
