@@ -22,6 +22,28 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); useAppStore.setState(initial); });
 describe("mobile production controls", () => {
+  it("rejects stale edits and sanitizes typed Scripture before and after editing", async () => {
+    await executeRemoteCommand({ action: "text-stage", kind: "scripture", title: "Psalm 23:1", text: "<p>The Lord</p>", lines: 3 }, recorder);
+    const snapshot = getRemoteControlState("idle");
+    const slide = snapshot.slides.find(item => item.id === snapshot.activeSlideId)!;
+    expect(slide.text).toBe("The Lord");
+    const edit = { action: "slide-edit", slideId: slide.id, original: slide.text, originalTitle: slide.reference!,
+      live: false, title: "Psalm 23:1", text: "<b>My shepherd</b>" } as const;
+    await executeRemoteCommand({ action: "slide-cue", slideId: slide.id, live: true }, recorder);
+    await expect(executeRemoteCommand(edit, recorder)).rejects.toThrow("live status changed");
+    await executeRemoteCommand({ ...edit, live: true }, recorder);
+    await expect(executeRemoteCommand({ ...edit, action: "slide-delete", live: true }, recorder)).rejects.toThrow("changed");
+    expect(useAppStore.getState().settings.lowerThird.slides.find(item => item.id === slide.id)?.text).toBe("My shepherd");
+  });
+  it("only permits available studio background assets and connected screens", async () => {
+    window.dualcast.listProjectionDisplays = async () => [];
+    window.dualcast.listBackgroundMedia = async () => [];
+    const bg = { action: "display-background", target: "program", color: "#010203", opacity: 1,
+      fit: "cover", assetId: "file:///private", reset: false } as const;
+    await expect(executeRemoteCommand(bg, recorder)).rejects.toThrow("unavailable");
+    await expect(executeRemoteCommand({ ...bg, assetId: "", target: "display:unknown" }, recorder)).rejects.toThrow("Refresh");
+    expect(window.dualcast.updateSettings).not.toHaveBeenCalled();
+  });
   it("preserves text-only mode when showing a new presentation and can restore logos explicitly", async () => {
     await executeRemoteCommand({ action: "text-mode", mode: "text-only" }, recorder);
     expect(useAppStore.getState().displayTextMode).toBe("text-only");

@@ -120,6 +120,7 @@ declare global {
       saveScripturePassage: (payload: ScriptureFetchResult) => Promise<ScriptureLibrarySummary>;
       removeScriptureLibrary: (payload: ScriptureLibraryRemovePayload) => Promise<boolean>;
       getScriptureLibraryCatalog: (libraryId: string) => Promise<ScriptureLibraryCatalog>;
+      saveRemoteSong?: (title: string, lyrics: string) => Promise<SongLibraryEntry>;
       listSongs: () => Promise<SongLibraryEntry[]>;
       importSong: () => Promise<SongLibraryEntry | null>;
       downloadSong: (payload: SongDownloadPayload) => Promise<SongLibraryEntry>;

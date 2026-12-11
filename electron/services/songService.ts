@@ -74,6 +74,12 @@ export const listSongs = async (): Promise<SongLibraryEntry[]> => {
   return songs.flatMap((song) => song ? [song] : []).sort((left, right) => left.title.localeCompare(right.title));
 };
 
+export const saveRemoteSong = async (title: string, lyrics: string) => {
+  if (typeof title !== "string" || !cleanText(title) || title.length > 120 || typeof lyrics !== "string" || lyrics.length > 10000)
+    throw Error("Enter a song title and up to 10,000 characters of lyrics.");
+  return writeSong(normalizeSong({ title, lyrics }, title));
+};
+
 export const importSong = async (filePath: string): Promise<SongLibraryEntry> => {
   const stats = await fs.stat(filePath);
   if (stats.size > MAX_SONG_BYTES) throw new Error("Song lyric files must be 2 MB or smaller.");

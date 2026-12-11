@@ -194,6 +194,7 @@ const api = {
     ipcRenderer.invoke(IpcChannels.removeScriptureLibrary, payload),
   getScriptureLibraryCatalog: (libraryId: string): Promise<ScriptureLibraryCatalog> =>
     ipcRenderer.invoke(IpcChannels.getScriptureLibraryCatalog, libraryId),
+  saveRemoteSong: (title: string, lyrics: string) => ipcRenderer.invoke(IpcChannels.saveRemoteSong, title, lyrics),
   listSongs: (): Promise<SongLibraryEntry[]> => ipcRenderer.invoke(IpcChannels.listSongs),
   importSong: (): Promise<SongLibraryEntry | null> => ipcRenderer.invoke(IpcChannels.importSong),
   downloadSong: (payload: SongDownloadPayload): Promise<SongLibraryEntry> =>

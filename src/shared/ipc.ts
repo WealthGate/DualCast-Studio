@@ -91,6 +91,7 @@ export const IpcChannels = {
   saveScripturePassage: "dualcast:save-scripture-passage",
   removeScriptureLibrary: "dualcast:remove-scripture-library",
   getScriptureLibraryCatalog: "dualcast:get-scripture-library-catalog",
+  saveRemoteSong: "dualcast:save-remote-song",
   listSongs: "dualcast:list-songs",
   importSong: "dualcast:import-song",
   downloadSong: "dualcast:download-song",

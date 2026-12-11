@@ -74,3 +74,25 @@ nav{grid-template-columns:repeat(6,minmax(0,1fr))}
   #tabs {overflow-y: auto}
   .confidence .monitor {max-width: min(100%, 74vh)}
 }
+
+#display-tools {display:grid; gap:12px; min-width:0; grid-template-columns:minmax(0,1fr)}
+#display-tools details, #display-tools label, #tab-text label, #editor label {min-width:0; overflow-wrap:anywhere}
+#display-tools summary, #tab-scripture summary {cursor:pointer; padding:8px 0; font-weight:700}
+details .form-card {margin-top:12px}
+#display-tools input[type=color] {width:100%; height:46px; padding:4px}
+.font-flags {display:flex; flex-wrap:wrap; gap:14px}
+.font-flags input {width:auto; min-height:0}
+#sample {background:#121927; padding:14px; overflow-wrap:anywhere; border-radius:10px}
+#lyrics-file {max-width:100%; font-size:14px}
+dialog {max-height:85dvh; overflow:auto; overflow-wrap:anywhere}
+#cue-panel {scroll-margin-top:80px}
+@media(max-width:1049px) {
+  #tabs {grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px}
+  #tabs button {min-width:0; padding-inline:0; font-size:clamp(9px,2.5vw,12px)}
+}
+@media(max-width:380px) {
+  #tabs {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #tabs button {min-height:42px; font-size:11px}
+  #tabs button span {display:none}
+  #desk {padding-bottom:130px}
+}

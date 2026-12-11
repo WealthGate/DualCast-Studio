@@ -1,5 +1,24 @@
 # OpenChurch PC and Mobile Control
 
+## Prepare slides from a phone or another PC
+
+After updating the studio, reload the remote in your browser. Only share the operator PIN with trusted operators. Display changes can affect the congregation immediately.
+
+1. In **Text**, choose **Message** or **Song lyrics**. Type or paste text, or select a UTF-8 .txt, .md or .json lyrics file from the device. JSON songs can contain a title and lyrics, or a slides or verses array of strings or objects with a text field. The limit is 100 KB per file and 10,000 characters of lyrics. Audio recordings are unsupported.
+2. Enter the title. To keep the song for later, select **Save song to studio library**. To prepare it for projection, choose lines per slide and select **Create slides**. Blank lines separate verses. You can also select a song in **Service** and choose **Open in Text**.
+3. In **Scripture**, expand **Type Scripture manually**, enter a reference and passage, and create slides. The operator is responsible for checking the wording.
+4. Select a slide once to edit or delete it. Edits affect the presentation queue and leave the original library song intact. Double-click or double-tap to show it on Program. Editing or removing a live slide asks for confirmation. If another operator changed the slide, reopen it before saving.
+
+## Set up displays
+
+Open **Display** and apply one section at a time. Refresh from studio reloads current settings and replaces any unsaved changes.
+
+- Pick a lower-third style first, then format the matching classic text, designer title or designer body. Use a font installed on the studio computer.
+- In **Backgrounds**, choose Program, lower third, sanctuary or an individual screen. Choose a colour or studio media, adjust fit and opacity, then apply. A separate screen background enables independent output. Remove the override to inherit settings again.
+- In **Sanctuary text**, mirror Program or choose independent mode for separately formatted slides or a custom message.
+- In **Connected screens**, select the physical displays and confirm before opening them. Check the primary screen label to avoid covering the studio controls. Stop projection before switching screens. Escape on the studio PC closes display windows.
+
+
 OpenChurch Remote is an installable mobile web app for Android phones and tablets, iPhone, and iPad. It runs from the studio’s Mobile / LAN Hub; no app store download is required. The desktop studio must remain open and connected. Cameras, media, Bible libraries, recording files, and streaming credentials remain on the studio computer.
 
 ## Connect from another PC

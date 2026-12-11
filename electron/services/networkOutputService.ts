@@ -147,9 +147,9 @@ export const createNetworkOutputServer = (options: HubOptions) => {
           sessions.delete(token); response.setHeader("Set-Cookie", "openchurch-remote=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"); json(response, 200, { ok: true }); return;
         }
         if (url.pathname === "/api/state" && request.method === "GET") { json(response, 200, { online: online(), state: remoteState }); return; }
-        if (request.method === "GET" && (url.pathname === "/api/bible" || url.pathname === "/api/service")) {
+        if (request.method === "GET" && (url.pathname === "/api/bible" || url.pathname === "/api/service" || url.pathname === "/api/display")) {
           if (!online() || !remoteCommandPublisher) { json(response, 503, { message: "Studio disconnected." }); return; }
-          const pending = session.browsing.get(url.pathname) ?? remoteCommandPublisher({ action: url.pathname === "/api/bible" ? "browse-bible" : "browse-service" })
+          const pending = session.browsing.get(url.pathname) ?? remoteCommandPublisher({ action: url.pathname === "/api/bible" ? "browse-bible" : url.pathname === "/api/display" ? "browse-display" : "browse-service" })
             .finally(() => session.browsing.delete(url.pathname));
           session.browsing.set(url.pathname, pending);
           const result = await pending;

@@ -35,7 +35,7 @@ if (!process.versions.electron) {
     const js = code => phone.webContents.executeJavaScript(code);
     const until = async (code, message) => {
       for (let i = 0; i < 100; i++) { if (await js(code)) return; await wait(100); }
-      throw Error("Timed out: " + message);
+      throw Error("Timed out: " + message + " / " + await js("document.getElementById('toast').textContent + ' / ' + document.getElementById('display-note').textContent"));
     };
     try {
       const preload = path.join(root, "tmp/mobile-verification-preload.cjs");
@@ -57,8 +57,10 @@ if (!process.versions.electron) {
           stage:picture('stage','#153d3a'),pulpit:picture('pulpit','#293556'),
           ticker:{id:'ticker',name:'Service notices',type:'scrolling-text',enabled:true,audioEnabled:false,rect:{x:0,y:90,width:100,height:10},data:{...defaultScrollingText,text:'Welcome to our Sunday service'}}},groups:[],previewSceneId:'close',programSceneId:'wide'});
         store.getState().setSettings({...store.getState().settings,operatorStationName:'Sunday service',swapPreviewProgram:false,
+          lowerThird:{...store.getState().settings.lowerThird,slides:[],activeSlideId:null,programSlideId:null,mode:'classic'},
           serviceSchedules:[{id:'sunday',name:'Sunday service',date:'',items:[{id:'opening',title:'Opening hymn',kind:'slides',minutes:0,notes:'',slides:[{id:'h1',kind:'song',text:'First verse'},{id:'h2',kind:'song',text:'Second verse'},
               ...Array.from({length: 14}, (_, i) => ({id:'long'+i, kind:'song', text:'A long lyric with several phrases for a narrow controller. '.repeat(3) + String.fromCharCode(10) + 'Praise'.repeat(16) + ' end'}))]}]}]});
+        window.dualcast.saveRemoteSong=async(title,text)=>{ window.savedLyrics={title,text}; };
         window.dualcast.listSongs=async()=>[{id:'library-hymn',title:'Evening hymn',lyrics:'Evening hymn lyrics'}];
         window.dualcast.fetchScripture=async({reference})=>({reference,text:'<p>The Lord is my shepherd; I shall not want.</p>'});
         window.__mobileFixturePublish=()=>{
@@ -163,12 +165,40 @@ if (!process.versions.electron) {
       assert(await js(`document.querySelector(".confidence").getBoundingClientRect().left >= document.querySelector(".workspace").getBoundingClientRect().right`), "Desktop monitor sits beside the controls");
       phone.webContents.disableDeviceEmulation();
       phone.setContentSize(320, 740);
-      for (const tab of ["service", "text", "scripture", "ticker", "more"]) {
+      for (const tab of ["service", "text", "scripture", "ticker", "display", "more"]) {
         await js(`document.querySelector('[data-tab=${tab}]').click()`); await wait(50);
         assert(await js(`document.documentElement.scrollWidth<=innerWidth`), `${tab} controls fit a 320px phone`);
       }
       await js(`document.querySelector('[data-tab=live]').click()`); phone.setContentSize(1024, 768); await wait(150);
       fs.writeFileSync(path.join(root, "tmp/mobile-tablet.png"), (await phone.webContents.capturePage()).toPNG());
+      await js(`document.querySelector('[data-tab=text]').click();
+        (()=>{const dt=new DataTransfer();dt.items.add(new File(['Imported chorus'],'Worship.txt'));
+        const file=document.getElementById('lyrics-file');file.files=dt.files;file.dispatchEvent(new Event('change'))})()`);
+      await until("document.getElementById('text-body').value==='Imported chorus'", "device song import");
+      await js("document.getElementById('save-song').click()");
+      await until("document.getElementById('file-note').textContent.includes('Song saved')", "save lyrics");
+      assert(await studio.webContents.executeJavaScript("savedLyrics.title==='Worship' && savedLyrics.text==='Imported chorus'"), "Device lyrics reach studio library bridge");
+      await js("document.getElementById('text-form').requestSubmit()");
+      await until("document.getElementById('slide-cards').textContent.includes('Imported chorus') && !document.getElementById('edit-slide').disabled", "lyrics converted");
+      await js("document.getElementById('edit-slide').click();document.getElementById('edit-body').value='Edited chorus';document.getElementById('edit-form').requestSubmit()");
+      await until("document.getElementById('slide-cards').textContent.includes('Edited chorus') && !document.getElementById('editor').open", "edit slide");
+      await js("document.getElementById('selected-live').click()");
+      await until("document.getElementById('live-slide').textContent.includes('Edited chorus') && !document.getElementById('delete-slide').disabled", "edited slide live");
+      await js("document.getElementById('delete-slide').click()");
+      assert(await js("document.getElementById('confirm-title').textContent.includes('live slide')"), "Live deletion requires confirmation");
+      await js("document.querySelector('#confirm [value=confirm]').click()");
+      await until("!document.getElementById('slide-cards').textContent.includes('Edited chorus') && !document.getElementById('edit-slide').disabled", "confirmed removal");
+      await js(`document.querySelector('[data-tab=scripture]').click();document.getElementById('manual-ref').value='Psalm 23:1';document.getElementById('manual-body').value='<p>Manual passage</p>';document.getElementById('manual-form').requestSubmit()`);
+      await until("document.getElementById('slide-cards').textContent.includes('Manual passage')", "typed passage");
+      await js(`document.querySelector('[data-tab=display]').click()`);
+      await until("!document.getElementById('display-tools').hidden && !document.querySelector('#style-form button').disabled", "display controls");
+      await js("document.getElementById('preset').selectedIndex=1;document.getElementById('style-form').requestSubmit()");
+      await until("document.getElementById('font-target').value==='content'", "designer preset");
+      await js("document.getElementById('size').value=41;document.getElementById('font-form').requestSubmit()");
+      await until("document.getElementById('display-note').textContent.includes('Typography saved')", "font update");
+      await js("document.getElementById('base').value='#123456';document.getElementById('bg-form').requestSubmit()");
+      await until("document.getElementById('display-note').textContent.includes('Background updated')", "background update");
+      assert(await studio.webContents.executeJavaScript(`import('/store/useAppStore.ts').then(({useAppStore:s})=>{const settings=s.getState().settings;return settings.lowerThird.design.content.fontSize===41 && settings.displayBackgrounds.program.color==='#123456'})`), "Remote font and background persist in studio settings");
       clearInterval(heartbeat); network.updateRemoteControlState(null);
       await until(`!document.getElementById('offline').hidden`, "disconnected banner");
       assert(await js(`[...document.querySelectorAll('[data-control]')].every(button=>button.disabled)`), "Disconnected studio disables every production control");

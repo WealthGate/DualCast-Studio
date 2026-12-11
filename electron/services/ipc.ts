@@ -78,7 +78,7 @@ import {
   removeScriptureLibrary,
   saveScripturePassage
 } from "./scriptureService";
-import { downloadSong, importSong, listSongs, removeSong } from "./songService";
+import { downloadSong, importSong, listSongs, removeSong, saveRemoteSong } from "./songService";
 import { authorizeStreaming, getYouTubeBroadcastStatus, openYouTubeBroadcast } from "./streamingAuthService";
 import { readYouTubeChat, sendYouTubeChat } from "./youtubeChatService";
 import {
@@ -225,6 +225,7 @@ export const registerIpcHandlers = () => {
   ipcMain.handle(IpcChannels.saveScripturePassage, async (_event, payload) => saveScripturePassage(payload));
   ipcMain.handle(IpcChannels.removeScriptureLibrary, async (_event, payload) => removeScriptureLibrary(payload));
   ipcMain.handle(IpcChannels.getScriptureLibraryCatalog, async (_event, libraryId: string) => getScriptureLibraryCatalog(libraryId));
+  ipcMain.handle(IpcChannels.saveRemoteSong, (_event, title: string, lyrics: string) => saveRemoteSong(title, lyrics));
   ipcMain.handle(IpcChannels.listSongs, async () => listSongs());
   ipcMain.handle(IpcChannels.importSong, async () => {
     const owner = BrowserWindow.getFocusedWindow();

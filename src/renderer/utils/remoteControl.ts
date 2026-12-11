@@ -1,3 +1,4 @@
+import { applyRemoteDisplay, remoteDisplayCatalog } from "./remoteDisplay";
 import type { RemoteCommand, RemoteControlState, RemoteCommandResult } from "../../shared/remoteControl";
 import { playScheduleItem } from "./playScheduleItem";
 import verseCounts from "../../shared/bibleVerseCounts.json";
@@ -37,6 +38,7 @@ const songSlides = (lyrics: string) => splitTextIntoSlides(lyrics, { linesPerSli
 
 export async function handleRemoteCommand(command: RemoteCommand, recorder: RecordingController, expiresAt: number): Promise<RemoteCommandResult> {
   const s = useAppStore.getState();
+  if (command.action === "browse-display") return { ok: true, message: "Display controls ready.", catalog: { display: await remoteDisplayCatalog() } };
   if (command.action === "browse-bible") {
     const id = s.settings.scriptureSourceId;
     const books = id && id !== "online" ? (await window.dualcast.getScriptureLibraryCatalog(id)).books
@@ -75,7 +77,36 @@ export const executeRemoteCommand = async (command: RemoteCommand, recorder: Rec
     await useAppStore.getState().stageLowerThird(lower.slides, slideId, live);
   };
   switch (command.action) {
-    case "browse-bible": case "browse-service": throw Error("Open the mobile library to browse.");
+    case "display-output": case "display-style": case "display-font": case "display-background": case "display-sanctuary":
+      return applyRemoteDisplay(command, assertCurrent);
+    case "save-song": {
+      if (!window.dualcast.saveRemoteSong) throw Error("Update the desktop studio to save songs.");
+      try { await window.dualcast.saveRemoteSong(command.title.trim(), command.text.trim()); }
+      catch { throw Error("Could not save this song. Check the title, lyrics and studio storage."); }
+      return "Song saved to the studio library.";
+    }
+    case "slide-edit": case "slide-delete": {
+      const lower = s.settings.lowerThird;
+      const slide = lower.slides.find(item => item.id === command.slideId);
+      if (!slide) throw Error("This slide has been removed.");
+      const scripture = slide.kind === "scripture";
+      const clean = (value: string) => scripture ? sanitizeScriptureText(value) : value;
+      const live = lower.programSlideId === slide.id;
+      if (live !== command.live || clean(slide.text) !== command.original || clean((scripture ? slide.reference : slide.title) ?? "") !== command.originalTitle)
+        throw Error("The slide or its live status changed. Reopen it before continuing.");
+      if (command.action === "slide-delete") {
+        const slides = lower.slides.filter(item => item.id !== slide.id);
+        await s.updateSettings({ lowerThird: { ...lower, slides, activeSlideId: lower.activeSlideId === slide.id ? null : lower.activeSlideId,
+          programSlideId: live ? null : lower.programSlideId } });
+        return "Slide deleted.";
+      }
+      const text = clean(command.text.trim()), title = clean(command.title.trim());
+      if (!text || (scripture && !title)) throw Error("Enter slide text and a reference for Scripture.");
+      const edited = { ...slide, text, ...(scripture ? { reference: title, title: undefined } : { title }) };
+      await s.updateSettings({ lowerThird: { ...lower, slides: lower.slides.map(item => item.id === slide.id ? edited : item) } });
+      return "Slide saved.";
+    }
+    case "browse-display": case "browse-bible": case "browse-service": throw Error("Open the mobile library to browse.");
     case "service-cue": {
       const item = s.settings.serviceSchedules?.find(service => service.id === command.scheduleId)?.items.find(item => item.id === command.itemId);
       if (!item || item.kind === "note") throw Error("This service cue is unavailable.");
@@ -114,9 +145,16 @@ export const executeRemoteCommand = async (command: RemoteCommand, recorder: Rec
       return command.enabled ? "Recording is running." : "Recording stop requested. The file is saved on the studio computer.";
     case "text-stage": {
       const deckId = crypto.randomUUID();
-      const slides = splitTextIntoSlides(command.text, { linesPerSlide: command.lines }).map(text => ({
-        id: crypto.randomUUID(), text, title: command.title.trim(), kind: "text" as const, deckId, deckTitle: command.title.trim() || "Mobile text"
+      const title = command.title.trim();
+      const scripture = command.kind === "scripture";
+      const reference = sanitizeScriptureText(title);
+      if (scripture && !reference) throw Error("Enter a Scripture reference.");
+      const slides = scripture ? createScriptureSlides({ reference, text: command.text }, {
+        mode: "lines", linesPerSlide: command.lines, deckId, deckTitle: reference, createId: () => crypto.randomUUID()
+      }) : splitTextIntoSlides(command.text, { linesPerSlide: command.lines }).map(text => ({
+        id: crypto.randomUUID(), text, title, kind: command.kind ?? "text" as const, deckId, deckTitle: title || "Remote text"
       }));
+      if (slides.length + s.settings.lowerThird.slides.length > 500) throw Error("The queue holds 500 slides. Remove slides before adding this presentation.");
       if (!slides.length) throw new Error("Enter some text first.");
       await s.stageLowerThird([...s.settings.lowerThird.slides, ...slides], slides[0].id);
       return `${slides.length} slide(s) ready. Double-click a slide to show it live.`;
@@ -137,6 +175,7 @@ export const executeRemoteCommand = async (command: RemoteCommand, recorder: Rec
         await playScheduleItem("mobile-scripture", { id: "passage", title, kind: "slides", slides, minutes: 0, notes: "" }, 0, true);
         return `${title} is in Preview and live on Program.`;
       }
+      if (current.settings.lowerThird.slides.length + slides.length > 500) throw Error("The slide queue is full.");
       await current.stageLowerThird([...current.settings.lowerThird.slides, ...slides], slides[0].id);
       return `${sanitizeScriptureText(result.reference)} slides ready.`;
     }

@@ -18,6 +18,8 @@
     if (!item || item.kind === "note" || (item.kind !== "scene" && !$("service-slide").options.length)) {
       $("service-live").disabled = true;
     }
+    $("service-edit").disabled = !item || ["scene","note"].includes(item.kind) || $("service-live").disabled;
+    $("edit-slide").disabled = $("delete-slide").disabled = !connected || busy || !$("slide").value;
     $("selected-live").disabled = !connected || busy || !$("slide").value;
     $("previous-slide").disabled = !connected || busy || !navigation(-1);
     $("next-slide").disabled = !connected || busy || !navigation(1);
@@ -55,6 +57,11 @@
   }
   function showLogin() {
     sessionEpoch++;
+    $("confirm").close("cancel"); $("editor").close();
+    editing = display = null;
+    for (const id of ["edit-form","manual-form","text-form","sanctuary-form"]) $(id).reset();
+    $("display-tools").hidden = true;
+    if (activeTab === "display") document.querySelector('[data-tab="live"]').click();
     state = null; slideKey = ""; $("slide-cards").replaceChildren(); $("service-cards").replaceChildren();
     books = []; services = []; entries = []; lastVerse = "";
     for (const id of ["service-group", "service-item", "service-slide", "verse-grid", "bible-book", "bible-chapter"]) $(id).replaceChildren();
@@ -291,6 +298,7 @@
     setTimeout(poll, document.hidden ? 5000 : 1000);
   }
   async function confirm(title, message) {
+    $("confirm").returnValue = "";
     $("confirm-title").textContent = title; $("confirm-message").textContent = message;
     return new Promise(resolve => { $("confirm").addEventListener("close", () => resolve($("confirm").returnValue === "confirm"), { once: true }); $("confirm").showModal(); });
   }
@@ -326,6 +334,7 @@
   document.querySelectorAll("[data-tab]").forEach(button => button.addEventListener("click", () => {
     activeTab = button.dataset.tab;
     lastVerse = "";
+    if (activeTab === "display") void loadDisplay();
     if (activeTab === "service") void loadLibrary("service");
     if (activeTab === "scripture") void loadLibrary("bible");
     document.querySelectorAll(".tab-panel").forEach(panel => panel.hidden = panel.id !== "tab-" + activeTab);
@@ -337,7 +346,187 @@
   $("black").onclick = () => command({ action: "black", enabled: !state.isBlack }, state.isBlack ? null : ["Black out Program?", "All Program outputs, including recordings and streams, will show black until restored."]);
   $("freeze").onclick = () => command({ action: "freeze", enabled: !state.isFrozen });
   $("record").onclick = () => command({ action: "record", enabled: !state.isRecording }, state.isRecording ? ["Stop recording?", "The studio computer will finish and save the current recording."] : null);
-  $("text-form").onsubmit = event => { event.preventDefault(); command({ action: "text-stage", title: $("text-title").value, text: $("text-body").value, lines: Number($("text-lines").value) }); };
+  const value = id => $(id).value;
+  const number = id => Number(value(id));
+  const checked = id => $(id).checked;
+  const revealQueue = () => {
+    $("cue-panel").scrollIntoView({ block: "start" });
+    revealSelection($("slide-cards"));
+  };
+  $("service-edit").onclick = async () => {
+    if (await playService(false)) {
+      document.querySelector('[data-tab="text"]').click();
+      revealQueue();
+    }
+  };
+  $("lyrics-file").onchange = async () => {
+    const file = $("lyrics-file").files[0], epoch = sessionEpoch;
+    if (!file) return;
+    $("lyrics-file").value = "";
+    try {
+      if (file.size > 100000) throw Error("Choose a lyrics file under 100 KB.");
+      let body = await file.text(), title = file.name.replace(/\.[^.]+$/, "");
+      if (epoch !== sessionEpoch) return;
+      if (/\.json$/i.test(file.name)) {
+        const song = JSON.parse(body);
+        title = song.title || title;
+        body = song.lyrics ?? song.text ?? song.slides ?? song.verses;
+        if (Array.isArray(body)) body = body.map(part => {
+          const line = typeof part === "string" ? part : part?.text;
+          if (typeof line !== "string") throw Error("Each verse needs text.");
+          return line;
+        }).join("\n\n");
+      }
+      if (typeof title !== "string" || typeof body !== "string" || !body.trim() || body.includes("\0") || body.length > 10000)
+        throw Error("Choose text lyrics with up to 10,000 characters.");
+      $("text-title").value = title.slice(0,120);
+      $("text-body").value = body;
+      $("text-kind").value = "song";
+      $("file-note").textContent = "Review the lyrics, then create slides or save to the library.";
+    } catch (error) { $("file-note").textContent = error instanceof SyntaxError ? "Invalid song JSON." : error.message; }
+  };
+  $("save-song").onclick = async () => {
+    const title = value("text-title").trim(), text = value("text-body").trim();
+    if (!title || !text) { $("file-note").textContent = "Enter a title and lyrics first."; return; }
+    await command({action:"save-song", title, text});
+    $("file-note").textContent = $("toast").textContent;
+  };
+  for (const prefix of ["text","manual"]) {
+    $(prefix+"-form").onsubmit = async event => {
+      event.preventDefault();
+      if (await command({action:"text-stage", kind:prefix === "manual" ? "scripture" : value("text-kind"),
+        title:value(prefix === "manual" ? "manual-ref" : "text-title"), text:value(prefix+"-body"), lines:number(prefix+"-lines")})) revealQueue();
+    };
+  }
+  let editing;
+  function selectedSlide() {
+    const slide = state.slides.find(item => item.id === value("slide"));
+    if (!slide) return;
+    return {slideId:slide.id, live:state.programSlideId === slide.id, original:slide.text,
+      originalTitle:(slide.kind === "scripture" ? slide.reference : slide.title) || ""};
+  }
+  $("edit-slide").onclick = () => {
+    editing = selectedSlide();
+    if (!editing) return;
+    $("edit-body").value = editing.original;
+    $("edit-title").value = editing.originalTitle;
+    $("edit-note").textContent = editing.live ? "This slide is on Program." : "";
+    $("editor").showModal();
+  };
+  $("cancel-edit").onclick = () => $("editor").close();
+  $("edit-form").onsubmit = async event => {
+    event.preventDefault();
+    const saved = await command({action:"slide-edit", ...editing, title:value("edit-title"), text:value("edit-body")},
+      editing.live ? ["Change live text?", "The edited slide will appear immediately on Program."] : null);
+    if (saved) $("editor").close();
+    else if (saved === false) $("edit-note").textContent = $("toast").textContent;
+  };
+  $("delete-slide").onclick = () => {
+    const slide = selectedSlide();
+    if (slide) command({action:"slide-delete", ...slide, title:"", text:""},
+      [slide.live ? "Delete the live slide?" : "Delete this slide?", (slide.live ? "This clears the slide from Program. " : "") + slide.original.slice(0,160)]);
+  };
+
+  let display, displayRevision = 0;
+  function previewFont() {
+    Object.assign($("sample").style, {fontFamily:value("family"), fontWeight:checked("bold") ? "bold" : "normal",
+      fontStyle:checked("italic") ? "italic" : "normal", textDecoration:checked("underline") ? "underline" : "none",
+      textAlign:value("align"), color:value("ink"), fontSize:Math.max(14, Math.min(44, number("size")/2))+"px"});
+  }
+  function populateFont() {
+    const target = value("font-target"), font = display.fonts[target];
+    $("size").min = target === "sanctuary" ? 12 : 16;
+    $("size").max = target === "sanctuary" ? 240 : target === "classic" ? 160 : 120;
+    for (const key of ["family","size","align"]) $(key).value = font[key];
+    $("ink").value = font.color;
+    for (const key of ["bold","italic","underline"]) $(key).checked = font[key];
+    $("underline").disabled = target === "sanctuary";
+    previewFont();
+  }
+  function populateBackground() {
+    const bg = display.backgrounds[value("bg-target")];
+    $("base").value = bg?.color || "#000000";
+    $("asset").value = bg?.assetId || "";
+    $("fit").value = bg?.fit || "cover";
+    $("alpha").value = Math.round((bg?.opacity ?? 1)*100);
+  }
+  async function loadDisplay(section = "all") {
+    const epoch = sessionEpoch, revision = ++displayRevision;
+    if (section === "all") $("display-note").textContent = "Reading studio settings…";
+    try {
+      const result = await api("/api/display");
+      if (epoch !== sessionEpoch || revision !== displayRevision) return;
+      if (!result.catalog?.display) throw Error(result.message || "Display controls unavailable.");
+      display = result.catalog.display;
+      const d = display;
+      const screens = d.screens.map(s => ({id:s.id,label:s.name+(s.isPrimary ? " (primary)" : "")}));
+      if (section === "all" || section === "style") {
+        options($("preset"), [{id:"classic", label:"Classic"}, ...d.presets.map(p => ({id:p.id,label:p.name}))], d.preset);
+        $("position").value = d.position;
+        $("height").value = d.height;
+        $("opacity").value = Math.round(d.opacity*100);
+        $("font-target").value = d.preset === "classic" ? "classic" : "content";
+        populateFont();
+      }
+      if (section === "all" || section === "bg" || section === "output") {
+        options($("bg-target"), [{id:"program",label:"Program"},{id:"lowerThird",label:"Lower third"},{id:"sanctuary",label:"Sanctuary"},
+          ...screens.filter(s => !d.lowerOpen || s.id !== d.lowerScreen).map(s => ({id:"display:"+s.id,label:s.label}))], value("bg-target"));
+        options($("asset"), [{id:"",label:"Solid colour"}, ...d.media.map(m => ({id:m.id,label:m.name+" · "+m.kind}))], "");
+        populateBackground();
+      }
+      if (section === "all" || section === "bg" || section === "sanctuary") {
+        $("routing").value = d.mode;
+        $("source").value = d.textSource;
+        $("custom").value = d.customText;
+        $("vertical").value = d.vertical;
+      }
+      $("screens").replaceChildren(...screens.map(s => {
+        const label = element("label", undefined, "check"), box = element("input");
+        box.type = "checkbox"; box.value = s.id; box.checked = d.targets.includes(s.id); box.disabled = d.projecting;
+        label.append(box, s.label); return label;
+      }));
+      options($("lower-screen"), [{id:"",label:"Choose screen"}, ...screens], d.lowerScreen);
+      $("lower-screen").disabled = d.lowerOpen;
+      $("projection").textContent = d.projecting ? "Stop projection" : "Start projection";
+      $("lower-output").textContent = d.lowerOpen ? "Close lower-third screen" : "Open lower-third screen";
+      $("display-tools").hidden = false;
+      if (section === "all") $("display-note").textContent = "Studio settings loaded.";
+    } catch (error) { if (epoch === sessionEpoch) $("display-note").textContent = error.message; }
+  }
+  $("refresh-display").onclick = () => loadDisplay();
+  $("font-target").onchange = populateFont;
+  $("font-form").oninput = previewFont;
+  $("bg-target").onchange = populateBackground;
+  async function applyDisplay(section, payload, confirmation) {
+    const ok = await command(payload, confirmation);
+    $("display-note").textContent = $("toast").textContent;
+    if (ok) await loadDisplay(section);
+  }
+  const background = reset => applyDisplay("bg", {action:"display-background", target:value("bg-target"), assetId:value("asset"),
+    fit:value("fit"), color:value("base"), opacity:number("alpha")/100, reset});
+  $("reset-bg").onclick = () => background(true);
+  $("bg-form").onsubmit = e => { e.preventDefault(); background(false); };
+  $("style-form").onsubmit = e => {
+    e.preventDefault();
+    applyDisplay("style", {action:"display-style", preset:value("preset"), position:value("position"), height:number("height"), opacity:number("opacity")/100});
+  };
+  $("font-form").onsubmit = e => {
+    e.preventDefault();
+    applyDisplay("font", {action:"display-font", target:value("font-target"), font:{family:value("family").trim(), size:number("size"),
+      color:value("ink"), align:value("align"), bold:checked("bold"), italic:checked("italic"), underline:checked("underline")}});
+  };
+  $("sanctuary-form").onsubmit = e => {
+    e.preventDefault();
+    applyDisplay("sanctuary", {action:"display-sanctuary", mode:value("routing"), source:value("source"), text:value("custom"), vertical:value("vertical")});
+  };
+  function output(output, enabled, ids) {
+    const names = display.screens.filter(s => ids.includes(s.id)).map(s => s.name + (s.isPrimary ? " (primary)" : ""));
+    if (enabled && !names.length) { toast("Choose a connected screen.", true); return; }
+    applyDisplay("output", {action:"display-output", output, enabled, ids:enabled ? ids : []},
+      [enabled ? "Start display?" : "Stop display?", enabled ? "Full screen on " + names.join(", ") : "The selected output will close immediately."]);
+  }
+  $("projection").onclick = () => output("projection", !display.projecting, [...$("screens").querySelectorAll(":checked")].map(box => box.value));
+  $("lower-output").onclick = () => output("lowerThird", !display.lowerOpen, [value("lower-screen")]);
   $("scripture-form").onsubmit = event => { event.preventDefault(); command({ action: "scripture-stage", reference: $("reference").value }); };
   $("selected-live").onclick = showSelected;
   for (const [id, direction] of [["previous-slide", -1], ["next-slide", 1]]) {
