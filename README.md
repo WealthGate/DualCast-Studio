@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.71**.
+The current release is **v0.6.72**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -20,7 +20,11 @@ The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper 
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
 
-### What's new in v0.6.71
+### What's new in v0.6.72
+
+Phone, tablet and PC controllers now expand each slide card to fit the full text. Long lyrics, Scripture and announcements wrap inside their cards, and the selected slide comes into view as you advance. Studio menus, mixer labels and narrow panels adapt to smaller windows.
+
+### Included from v0.6.71
 
 On Windows, open **Audio Mixer → ASIO → Find ASIO devices** and choose one interface for all mixer lines. Each line selects its physical channel. Open the manufacturer's control panel here, choose a supported capture rate, or increase the shared audio safety buffer for a busy PC. The capture path now buffers continuously on the audio rendering thread.
 

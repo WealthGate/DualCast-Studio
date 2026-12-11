@@ -57,7 +57,8 @@ if (!process.versions.electron) {
           stage:picture('stage','#153d3a'),pulpit:picture('pulpit','#293556'),
           ticker:{id:'ticker',name:'Service notices',type:'scrolling-text',enabled:true,audioEnabled:false,rect:{x:0,y:90,width:100,height:10},data:{...defaultScrollingText,text:'Welcome to our Sunday service'}}},groups:[],previewSceneId:'close',programSceneId:'wide'});
         store.getState().setSettings({...store.getState().settings,operatorStationName:'Sunday service',swapPreviewProgram:false,
-          serviceSchedules:[{id:'sunday',name:'Sunday service',date:'',items:[{id:'opening',title:'Opening hymn',kind:'slides',minutes:0,notes:'',slides:[{id:'h1',kind:'song',text:'First verse'},{id:'h2',kind:'song',text:'Second verse'}]}]}]});
+          serviceSchedules:[{id:'sunday',name:'Sunday service',date:'',items:[{id:'opening',title:'Opening hymn',kind:'slides',minutes:0,notes:'',slides:[{id:'h1',kind:'song',text:'First verse'},{id:'h2',kind:'song',text:'Second verse'},
+              ...Array.from({length: 14}, (_, i) => ({id:'long'+i, kind:'song', text:'A long lyric with several phrases for a narrow controller. '.repeat(3) + String.fromCharCode(10) + 'Praise'.repeat(16) + ' end'}))]}]}]});
         window.dualcast.listSongs=async()=>[{id:'library-hymn',title:'Evening hymn',lyrics:'Evening hymn lyrics'}];
         window.dualcast.fetchScripture=async({reference})=>({reference,text:'<p>The Lord is my shepherd; I shall not want.</p>'});
         window.__mobileFixturePublish=()=>{
@@ -112,6 +113,29 @@ if (!process.versions.electron) {
       await until(`document.getElementById('live-slide').textContent.includes('First verse') && !document.getElementById('next-slide').disabled`, "previous live verse");
       await js(`document.getElementById('next-slide').click()`);
       await until(`document.getElementById('live-slide').textContent.includes('Second verse') && !document.getElementById('service-live').disabled`, "next live verse");
+      for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1050, 650], [1366, 768], [1920, 1080]]) {
+        phone.webContents.enableDeviceEmulation({ screenPosition: "desktop", viewSize: { width, height }, scale: 1 });
+        await until(`innerWidth === ${width}`, "controller viewport");
+        for (const tab of ["service", "text"]) {
+          await js(`document.querySelector('[data-tab=${tab}]').click()`);
+          const selector = tab === "service" ? "#service-cards" : "#slide-cards";
+          await until(`document.querySelector('${selector}').textContent.includes('PraisePraise')`, "long slide content");
+          const measurements = await js(`(() => {
+            const list = document.querySelector('${selector}');
+            const cards = [...list.children];
+            const long = cards.find(card => card.textContent.includes('PraisePraise'));
+            const rect = long.getBoundingClientRect();
+            return [long.clientHeight, long.scrollHeight, list.clientWidth, list.scrollWidth,
+              cards.every(card => card.scrollHeight <= card.clientHeight + 1 && card.scrollWidth <= card.clientWidth + 1),
+              rect.left >= 0 && rect.right <= innerWidth && long.textContent.endsWith(' end')];
+          })()`);
+          assert(measurements[4] && measurements[5] && measurements[2] >= measurements[3],
+            `${tab} full slide text fits at ${width}×${height} (${measurements})`);
+        }
+      }
+      phone.webContents.disableDeviceEmulation();
+      await js(`document.querySelector('[data-tab=service]').click()`);
+      await until(`document.getElementById('service-item').value==='opening'`, "schedule restored");
       await js(`const group=document.getElementById('service-group');group.value='songs';group.onchange();document.getElementById('service-live').click()`);
       await until(`document.getElementById('toast').textContent==='Song is live.'`, "song library live cue");
       await studio.webContents.executeJavaScript(`(async()=>{

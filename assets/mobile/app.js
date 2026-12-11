@@ -243,6 +243,14 @@
       };
       return button;
     }));
+    revealSelection(list);
+  }
+  function revealSelection(list) {
+    const current = list.querySelector('[aria-pressed="true"]');
+    if (current && list.clientHeight) {
+      const offset = current.getBoundingClientRect().top - list.getBoundingClientRect().top;
+      if (offset < 0 || offset + current.offsetHeight > list.clientHeight) list.scrollTop += offset - 5;
+    }
   }
   function navigation(direction) {
     if (!state) return null;
@@ -323,6 +331,7 @@
     document.querySelectorAll(".tab-panel").forEach(panel => panel.hidden = panel.id !== "tab-" + activeTab);
     document.querySelectorAll("[data-tab]").forEach(tab => tab === button ? tab.setAttribute("aria-current", "page") : tab.removeAttribute("aria-current"));
     $("cue-panel").hidden = activeTab !== "text" && activeTab !== "scripture";
+    if (!$("cue-panel").hidden) revealSelection($("slide-cards"));
   }));
   $("take").onclick = () => command({ action: "take", transition: $("transition").value });
   $("black").onclick = () => command({ action: "black", enabled: !state.isBlack }, state.isBlack ? null : ["Black out Program?", "All Program outputs, including recordings and streams, will show black until restored."]);
