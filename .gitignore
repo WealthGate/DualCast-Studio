@@ -8,3 +8,12 @@ Thumbs.db
 *.tmp
 *.swp
 .env
+.npm-cache/
+tmp/
+downloads/
+assets/windows-capture/
+assets/audio-host/
+assets/asio/
+native/asio/obj/
+native/asio/bin/
+assets/virtual-camera/
