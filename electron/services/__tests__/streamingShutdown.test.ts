@@ -203,6 +203,16 @@ describe("stream shutdown", () => {
     expect(publish.mock.lastCall?.[0].restartRequired).toBe(false);
   });
 
+  it("reduces load when a live output closes before its blocked write times out", async () => {
+    const child = encoder(); mocks.spawn.mockReturnValue(child.process);
+    const publish = vi.fn(); setStreamStatusPublisher(publish);
+    await startStreaming({ ...payload, autoRecover: true });
+    child.process.stderr.emit("data", "frame= 30 fps=30 time=00:00:01.00\r");
+    await sendStreamChunk(new Uint8Array([1]));
+    child.process.emit("close", 1, null);
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "reconnecting", restartRequired: true, reduceLoad: true });
+  });
+
   it("lowers bandwidth on the first output overflow instead of waiting for closely spaced failures", async () => {
     const child = encoder(); mocks.spawn.mockReturnValue(child.process);
     const publish = vi.fn(); setStreamStatusPublisher(publish);

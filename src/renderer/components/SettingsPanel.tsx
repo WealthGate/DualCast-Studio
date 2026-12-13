@@ -92,6 +92,16 @@ const SettingsPanel: React.FC = () => {
         {appearanceError ? <p role="alert">{appearanceError}</p> : null}
       </fieldset>
       <h3>General</h3>
+      <fieldset className="settings-section">
+        <legend>Keep awake</legend>
+        <label><input type="checkbox" checked={settings.awakeStreaming !== false}
+          onChange={e => void updateSettings({awakeStreaming:e.target.checked}).catch(() => setAppearanceError("Could not save the streaming power setting."))} />
+          Keep the computer and screen awake while streaming</label>
+        <label><input type="checkbox" checked={settings.awakeDisplays !== false}
+          onChange={e => void updateSettings({awakeDisplays:e.target.checked}).catch(() => setAppearanceError("Could not save the display power setting."))} />
+          Keep screens awake during projection or lower-third output</label>
+        <p className="field-help">Normal sleep settings resume when the selected activities stop. Keep your computer plugged in during services.</p>
+      </fieldset>
       <details className="settings-section" open>
         <summary>Graphics and video acceleration</summary>
         <p className="field-help">{hardware ? hardware.devices.length ? hardware.devices.map(device => `${device.name}${device.active ? " (active)" : ""}`).join(" · ") : "No graphics device was reported." : hardwareError || "Detecting graphics devices and usable encoders…"}</p>

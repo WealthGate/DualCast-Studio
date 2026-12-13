@@ -54,7 +54,12 @@ if (!process.versions.electron) {
       return window;
     }
     Object.setPrototypeOf(HiddenWindow, BrowserWindow);
-    global.__backgroundTestElectron = { ...electron, BrowserWindow: HiddenWindow, screen: { ...electron.screen, getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0] } };
+    let wakeId;
+    const powerSaveBlocker = {
+      start(type) { assert.equal(type, 'prevent-display-sleep'); assert.equal(wakeId, undefined); return wakeId = 0; },
+      stop(id) { assert.equal(id, wakeId); wakeId = undefined; }
+    };
+    global.__backgroundTestElectron = { ...electron, powerSaveBlocker, BrowserWindow: HiddenWindow, screen: { ...electron.screen, getAllDisplays: () => displays, getPrimaryDisplay: () => displays[0] } };
     const services = require('../tmp/background-services.cjs');
     const studio = new HiddenWindow({ width: 1400, height: 900, webPreferences: { preload: path.join(root, 'tmp/preload.js'), contextIsolation: true, backgroundThrottling: false } });
     const studioContents = studio.webContents;
@@ -140,6 +145,11 @@ if (!process.versions.electron) {
       assert.deepEqual(await js(`window.testStore.getState().projectionTargetIds`), ['101']);
       await js(`window.testStore.setState({projectionTargetIds:['101','202']})`);
       await services.openProjectionWindows(['101', '202']); await wait(1500);
+      assert.equal(wakeId, 0, 'multiple displays should share one sleep blocker');
+      await js('window.dualcast.updateSettings({awakeDisplays:false})');
+      assert.equal(wakeId, undefined, 'allow normal sleep immediately when disabled');
+      await js('window.dualcast.updateSettings({awakeDisplays:true})');
+      assert.equal(wakeId, 0, 'restore protection on active projection');
       const outputs = BrowserWindow.getAllWindows().filter(window => window !== studio && window.webContents.getURL().includes('projection=program'));
       const first = outputs.find(window => window.testDisplayId === '101'), second = outputs.find(window => window.testDisplayId === '202'); assert.ok(first && second, JSON.stringify(BrowserWindow.getAllWindows().map(window => ({ id: window.id, display: window.testDisplayId, url: window.webContents.getURL(), ctor: window.constructor.name }))));
       const firstState = services.getProgramState(first.webContents), secondState = services.getProgramState(second.webContents);
@@ -247,6 +257,7 @@ if (!process.versions.electron) {
       studio.webContents.once('destroyed', () => { services.stopAudioPlugins(); services.stopVirtualCamera(); });
       studio.close(); await wait(300);
       await services.closeProjectionWindows(); await services.closeLowerThirdWindow();
+      await until(() => wakeId === undefined, 'release sleep protection on last output close');
       const reopened = new HiddenWindow({ width: 1400, height: 900, webPreferences: { preload: path.join(root, 'tmp/preload.js'), contextIsolation: true, backgroundThrottling: false } });
       services.registerBackgroundMediaIpc(reopened.webContents);
       services.registerAudioPluginIpc(reopened.webContents); services.registerVirtualCameraIpc(reopened.webContents);

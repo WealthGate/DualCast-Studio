@@ -146,6 +146,7 @@ const createStore = () => {
       streamEncoder: "auto",
       streamPassthrough: true,
       streamAutoRecover: true,
+      awakeStreaming: true, awakeDisplays: true,
       rememberStreamKey: false,
       streamDestinations: [{ id: "primary", name: "Primary Stream", rtmpUrl: "", enabled: true, platform: "custom" }],
       operatorStationName: "Main Director",
@@ -194,6 +195,7 @@ const createStore = () => {
       streamEncoder: { type: "string" },
       streamPassthrough: { type: "boolean" },
       streamAutoRecover: { type: "boolean" },
+      awakeStreaming: { type: "boolean" }, awakeDisplays: { type: "boolean" },
       rememberStreamKey: { type: "boolean" },
       streamDestinations: { type: "array" },
       operatorStationName: { type: "string" },
@@ -342,6 +344,7 @@ export const getSettings = (): Settings => {
     streamEncoder: allowedStreamingEncoders.includes(stored.streamEncoder) ? stored.streamEncoder : "auto",
     streamPassthrough: stored.streamPassthrough !== false,
     streamAutoRecover: stored.streamAutoRecover !== false,
+    awakeStreaming: stored.awakeStreaming !== false, awakeDisplays: stored.awakeDisplays !== false,
     streamDestinations: destinations,
     operatorStationName: stored.operatorStationName || "Main Director",
     operatorRole: stored.operatorRole || "director",
@@ -395,6 +398,8 @@ export const sanitizeSettingsUpdate = (update: SettingsUpdate): SettingsUpdate =
   if (update.audioInputLines !== undefined) sanitized.audioInputLines = normalizeAudioInputLines(update.audioInputLines);
   if (Array.isArray(update.serviceSchedules)) sanitized.serviceSchedules = normalizeServiceSchedules(update.serviceSchedules);
   if (typeof update.streamPassthrough === "boolean") sanitized.streamPassthrough = update.streamPassthrough;
+  if (typeof update.awakeStreaming === "boolean") sanitized.awakeStreaming = update.awakeStreaming;
+  if (typeof update.awakeDisplays === "boolean") sanitized.awakeDisplays = update.awakeDisplays;
   if (typeof update.streamAutoRecover === "boolean") sanitized.streamAutoRecover = update.streamAutoRecover;
   if (["auto", "high-performance", "power-saving", "software"].includes(update.graphicsMode ?? "")) sanitized.graphicsMode = update.graphicsMode;
   if (["auto", "nvenc", "qsv", "amf", "x264"].includes(update.captureEncoder ?? "")) sanitized.captureEncoder = update.captureEncoder;

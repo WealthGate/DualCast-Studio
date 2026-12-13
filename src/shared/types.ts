@@ -345,6 +345,8 @@ export type Settings = {
   streamEncoder: StreamingEncoder;
   streamPassthrough?: boolean;
   streamAutoRecover?: boolean;
+  awakeStreaming?: boolean;
+  awakeDisplays?: boolean;
   rememberStreamKey: boolean;
   streamDestinations: StreamDestinationConfig[];
   operatorStationName: string;

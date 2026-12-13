@@ -513,7 +513,12 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
       publishAggregateStatus();
       return;
     }
-    if (!/unauthorized|forbidden|invalid.*(?:key|token)|authentication|permission denied/i.test(runtime.lastError) && requestFreshInput("The stream encoder disconnected.")) return;
+    // A saturated RTMP socket can close before the queued write timeout
+    // fires. Once delivery was established, use the same lower-load restart
+    // as the backpressure path, regardless of which callback arrives first.
+    const lostLiveOutput = runtime.steadySince !== null;
+    if (!/unauthorized|forbidden|invalid.*(?:key|token)|authentication|permission denied/i.test(runtime.lastError)
+      && requestFreshInput("The stream encoder disconnected.", lostLiveOutput)) return;
     runtime.status = "error";
     runtime.reconnectAttempt = MAX_RECONNECT_ATTEMPTS;
     runtime.lastError = `${runtime.lastError ?? "The stream output stopped."} Automatic network recovery ended; stop and start streaming to create a fresh media input.`;

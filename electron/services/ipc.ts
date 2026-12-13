@@ -1,5 +1,5 @@
 import { sendToWindow } from "./safeSend";
-import { ipcMain, dialog, shell, BrowserWindow, app } from "electron";
+import { ipcMain, dialog, shell, BrowserWindow, app, powerSaveBlocker } from "electron";
 import fs from "fs/promises";
 import path from "path";
 import { pathToFileURL } from "url";
@@ -51,7 +51,7 @@ import {
   openProjectionWindows,
   setProgramState
 } from "./projectionService";
-import { getProgramState } from "./projectionService";
+import { hasProjectionWindows, onProjectionActivity, getProgramState } from "./projectionService";
 import { createBrowserSource, destroyBrowserSource, updateBrowserSource } from "./browserSourceService";
 import {
   getNetworkOutputStatus,
@@ -96,7 +96,23 @@ export const registerIpcHandlers = () => {
   });
   ipcMain.handle(IpcChannels.stopCursorFreeCapture, (event, id: string) => stopCursorFreeCapture(id, event.sender.id));
   ipcMain.handle(IpcChannels.getProgramState, event => getProgramState(event.sender));
+  let preferences = getSettings();
+  let streaming = false;
+  let blocker: number | undefined;
+  const syncWake = () => {
+    const needed = (streaming && preferences.awakeStreaming !== false)
+      || (hasProjectionWindows() && preferences.awakeDisplays !== false);
+    if (needed && blocker === undefined) blocker = powerSaveBlocker.start("prevent-display-sleep");
+    if (!needed && blocker !== undefined) {
+      powerSaveBlocker.stop(blocker);
+      blocker = undefined;
+    }
+  };
+  onProjectionActivity(syncWake);
+  app.once("will-quit", () => { if (blocker !== undefined) powerSaveBlocker.stop(blocker); });
   setStreamStatusPublisher((payload) => {
+    const active = payload.status !== "idle" && payload.status !== "error";
+    if (streaming !== active) { streaming = active; syncWake(); }
     BrowserWindow.getAllWindows().forEach((window) => sendToWindow(window, IpcChannels.streamStatus, payload));
   });
 
@@ -106,7 +122,14 @@ export const registerIpcHandlers = () => {
 
   ipcMain.handle(IpcChannels.getSettings, () => getSettings());
 
-  ipcMain.handle(IpcChannels.updateSettings, (_event, update: SettingsUpdate) => updateSettings(update));
+  ipcMain.handle(IpcChannels.updateSettings, (_event, update: SettingsUpdate) => {
+    const saved = updateSettings(update);
+    if (update.awakeStreaming !== undefined || update.awakeDisplays !== undefined) {
+      preferences = saved;
+      syncWake();
+    }
+    return saved;
+  });
 
   ipcMain.handle(IpcChannels.selectSaveDirectory, async () => {
     const window = BrowserWindow.getFocusedWindow();

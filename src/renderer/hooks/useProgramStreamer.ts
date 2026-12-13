@@ -35,6 +35,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   const recovery = useRef({ active: false, pending: false, attempts: 0, lastAt: 0, timer: 0, notice: "", loadLevel: 0 });
   const recoveryDestinations = useRef<StreamDestinationInput[]>([]);
   const startAgain = useRef<(destinations: StreamDestinationInput[]) => Promise<{ ok: boolean; message?: string }>>(async () => ({ ok: false }));
+  const lastMedia = useRef(0);
   const streamBegan = useRef<number | null>(null);
 
   const scheduleRetry = () => {
@@ -46,6 +47,18 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
       recovery.current.pending = false;
       void startAgain.current(recoveryDestinations.current).then(result => {
         if (!result.ok && recovery.current.active) {
+          // A transient capture or device startup failure during recovery
+          // must not cancel every remaining attempt. Stop still wins.
+          if (!/stream key|destination|unauthorized|forbidden|permission|cancelled/i.test(result.message ?? "")
+            && recovery.current.attempts < 5) {
+            recovery.current.attempts++;
+            recovery.current.lastAt = Date.now();
+            recovery.current.pending = true;
+            setStatus("reconnecting");
+            setStatusMessage("Waiting for capture or connection. Retrying automatically…");
+            scheduleRetry();
+            return;
+          }
           recovery.current.active = false;
           captureErrorRef.current = result.message || "Streaming could not reconnect. Check the destination settings.";
           setLastError(captureErrorRef.current); setStatusMessage(captureErrorRef.current); setStatus("error");
@@ -61,7 +74,10 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     if (Date.now() - recovery.current.lastAt > 30000) recovery.current.attempts = 0;
     if (recovery.current.attempts >= 5) return false;
     recovery.current.attempts += 1; recovery.current.lastAt = Date.now();
-    if (reduceLoad || recovery.current.attempts >= 2) recovery.current.loadLevel = Math.min(3, recovery.current.loadLevel + 1);
+    // Confirmed congestion needs a smaller raster immediately, even if
+    // the operator already selected the low bitrate preset.
+    if (reduceLoad || recovery.current.attempts >= 2)
+      recovery.current.loadLevel = Math.min(3, Math.max(reduceLoad ? 2 : 1, recovery.current.loadLevel + 1));
     recovery.current.active = recovery.current.pending = true;
     const profile = streamingRecoverySettings(useAppStore.getState().settings, recovery.current.loadLevel);
     recovery.current.notice = recovery.current.loadLevel > 0
@@ -78,6 +94,26 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     }
     return true;
   };
+
+  // Detect a capture that stays "recording" but silently stops emitting
+  // media. Network backpressure is handled separately by the encoder.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const recorder = recorderRef.current;
+      if (recorder?.state !== "recording" || stopRequestedRef.current || recovery.current.pending) return;
+      if (performance.now() - lastMedia.current > 12000) {
+        lastMedia.current = performance.now();
+        if (requestRecovery("Streaming capture stopped delivering media.", true)) return;
+        const message = "No media received from capture for 12 seconds. Check Program and restart streaming.";
+        captureErrorRef.current = message;
+        setLastError(message);
+        setStatusMessage(message);
+        stopRequestedRef.current = true;
+        recorder.stop();
+      }
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -276,6 +312,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
           }
           // WebM chunks depend on prior chunks: never discard random chunks.
           // Stop with a useful error instead of accumulating minutes of delay.
+          lastMedia.current = performance.now();
           pendingBytes += event.data.size;
           pendingChunks += 1;
           if (pendingBytes > byteLimit || pendingChunks > 8) {
@@ -332,6 +369,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
           if (recorder.state !== "inactive") recorder.stop();
         };
 
+        lastMedia.current = performance.now();
         recorder.start(250);
         startInFlightRef.current = false;
         return { ok: true };

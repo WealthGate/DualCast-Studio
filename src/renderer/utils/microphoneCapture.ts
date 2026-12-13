@@ -24,6 +24,9 @@ export const createMicrophoneCapture = ({ deviceId, channelCount = 2, onStream, 
     opening = true;
     clearTimeout(retry);
     const requestedChannels = channelCount;
+    const warning = setTimeout(() => {
+      if (!stopped && !liveTrack()) onStream(null, "Waiting for the audio device. Check permissions or select another input.");
+    }, 5000);
     try {
       const next = await devices.getUserMedia({ audio: unprocessedAudioConstraints(deviceId, requestedChannels), video: false });
       if (stopped) { stopStream(next); return; }
@@ -53,6 +56,7 @@ export const createMicrophoneCapture = ({ deviceId, channelCount = 2, onStream, 
         retry = setTimeout(() => { void open(); }, 2000);
       }
     } finally {
+      clearTimeout(warning);
       opening = false;
       if (!stopped && channelCount > requestedChannels && (liveTrack()?.getSettings().channelCount ?? 0) < channelCount) void open();
     }
@@ -160,7 +164,7 @@ export const createAudioInputCapturePool = (onChange: () => void, devices?: Micr
           return;
         }
         let warmup: ReturnType<typeof setTimeout> | undefined;
-        const onStream = (stream: MediaStream | null, issue?: string) => {
+        const onStream = (stream: MediaStream | null, issue?: string) => queueMicrotask(() => {
           const entry = captures.get(key);
           if (!entry || entry.capture !== capture) return;
           clearTimeout(warmup);
@@ -173,7 +177,7 @@ export const createAudioInputCapturePool = (onChange: () => void, devices?: Micr
           };
           if (stream && asio) warmup = setTimeout(publish, asioWarmupMs());
           else publish();
-        };
+        });
         const asio = parseAsioInput(key);
         const capture = asio ? captureAsioInput(asio.name, asio.channel, onStream)
           : createMicrophoneCapture({ deviceId: key === "default" ? null : key, channelCount, devices, onStream });

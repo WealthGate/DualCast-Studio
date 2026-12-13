@@ -3,6 +3,14 @@ import { houseOutputs, routeHouse, startPcPlayback, stopPcPlayback, usePcPlaybac
 
 afterEach(() => { stopPcPlayback(); vi.unstubAllGlobals(); });
 
+it("identifies the original speaker by label when Windows omits group IDs", async () => {
+  const devices = [["default", "Default - Main speakers"], ["a", "Main speakers"], ["b", "USB mixer"]];
+  vi.stubGlobal("navigator", { mediaDevices: {
+    removeEventListener:vi.fn(), enumerateDevices:async () => devices.map(([deviceId,label]) => ({kind:"audiooutput",deviceId,label,groupId:""}))
+  } });
+  expect((await houseOutputs()).map(d => d.deviceId)).toEqual(["b"]);
+});
+
 it("releases companion video, excludes loopback and disconnects a lost house output", async () => {
   const track = { readyState:"live", addEventListener:vi.fn(), stop:vi.fn() };
   const video = { stop:vi.fn() };

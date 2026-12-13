@@ -43,6 +43,8 @@ export const forwardProgramVideo = (sender: Electron.WebContents, frame: NativeC
   if(sender !== videoProducer || !frame || !(frame.data instanceof Uint8Array) || !frame.data.byteLength || frame.data.byteLength>32*1024*1024 || typeof frame.codec!=="string" || !/^(avc1\.|av01\.)/.test(frame.codec) || !Number.isFinite(frame.timestamp))return;
   programWindows.forEach((window, displayId)=>{if(!window.isDestroyed() && mirrorsProgramDisplay(displayId))videoRelays.get(window.webContents.id)?.offer(frame);});
 };
+let onOutputChange: () => void = () => {};
+export const onProjectionActivity = (listener: () => void) => { onOutputChange = listener; };
 export const hasProjectionWindows = () =>
   [...programWindows.values(), ...lowerThirdWindows.values()].some((window) => !window.isDestroyed());
 export const getProgramState = (sender?: Electron.WebContents) => {
@@ -110,6 +112,7 @@ const createOutputWindow = async (
   });
 
   collection.set(displayId, outputWindow);
+  onOutputChange();
   if(mode === "program") videoRelays.set(outputWindow.webContents.id,createH264Relay(frame=>{if(!outputWindow.isDestroyed())sendToWindow(outputWindow, IpcChannels.programVideoFrame,frame);},32*1024*1024));
   relays.set(outputWindow.webContents.id, createLatestFrameRelay(payload => {
     if (!outputWindow.isDestroyed()) sendToWindow(outputWindow, mode === "program" ? IpcChannels.programFrame : IpcChannels.lowerThirdFrame, payload);
@@ -122,7 +125,8 @@ const createOutputWindow = async (
     if (mode === "program" && videoProducer && !videoProducer.isDestroyed()) safeSend(videoProducer, IpcChannels.projectionSignal, { type: "closed", peerId: contentsId });
     relays.delete(contentsId);
     videoRelays.delete(contentsId);
-    collection.delete(displayId);
+    if (collection.get(displayId) === outputWindow) collection.delete(displayId);
+    onOutputChange();
     if (collection.size === 0) {
       notifyMainWindows(mode === "program" ? IpcChannels.projectionClosed : IpcChannels.lowerThirdClosed);
     }

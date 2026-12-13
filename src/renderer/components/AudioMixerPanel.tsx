@@ -9,7 +9,7 @@ import { useAppStore } from "../store/useAppStore";
 import ProgramEqualizerControls from "./ProgramEqualizerControls";
 import AudioPluginsPanel from "./AudioPluginsPanel";
 import { asioInput, parseAsioInput, type AsioDevice } from "../../shared/asio";
-import { usePcPlayback, startPcPlayback, stopPcPlayback, routeHouse, setHouseGain, houseOutputs } from "../utils/pcPlayback";
+import { usePcPlayback, startPcPlayback, stopPcPlayback, routeHouse, setHouseGain, playbackOutputs } from "../utils/pcPlayback";
 import Meter from "./AudioMeter";
 import StreamAudioCheck from "./StreamAudioCheck";
 import StudioSlider from "./StudioSlider";
@@ -18,11 +18,14 @@ const PcPlayback = () => {
   const pc = usePcPlayback();
   const monitoring = useAppStore(s => s.isProgramAudioMonitoring);
   const muted = useAppStore(s => s.settings.audioMode === "none");
+  const [original, setOriginal] = useState("System default playback device");
   const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
     if (!pc.stream) return;
     let active = true;
-    const refresh = () => void houseOutputs().then(list => { if (active) setOutputs(list); }).catch(() => setOutputs([]));
+    const refresh = () => void playbackOutputs().then(list => {
+      if (active) { setOutputs(list.outputs); setOriginal(list.original); }
+    }).catch(() => { if (active) setOutputs([]); });
     refresh();
     navigator.mediaDevices.addEventListener("devicechange", refresh);
     return () => { active = false; navigator.mediaDevices.removeEventListener("devicechange", refresh); };
@@ -34,6 +37,7 @@ const PcPlayback = () => {
     </button>
     {pc.error && <p role="alert">{pc.error}</p>}
     {pc.stream && <>
+      <p>Now capturing <strong>{original}</strong></p>
       <label>Online audience · Program &amp; recording
         <select value={pc.online ? "on" : "off"} onChange={e => usePcPlayback.setState({online:e.target.value === "on"})}>
           <option value="off">Off</option><option value="on">Send to Program</option>
@@ -46,11 +50,12 @@ const PcPlayback = () => {
       <Meter id="pc-playback" label="PC audio" horizontal />
       <label>In-house audience · extra output
         <select value={pc.house} onChange={e => void routeHouse(e.target.value)}>
-          <option value="">No extra output</option>
+          <option value="">Original PC output only</option>
           {outputs.map((d,i) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Speaker " + (i+1)}</option>)}
         </select>
       </label>
-      <small>The original PC output still plays. Only separate outputs are listed to prevent echo.</small>
+      <small>{outputs.length ? "Original playback continues. Only separate outputs are listed to prevent echo."
+        : "No separate output detected. Connect speakers, HDMI or a USB interface and enable it in your system sound settings."}</small>
       <label>House level · {Math.round(pc.houseGain*100)}%
         <input type="range" disabled={!pc.house} min="0" max="1" step="0.01" value={pc.houseGain} onChange={e => setHouseGain(Number(e.target.value))}/>
       </label>
@@ -318,12 +323,33 @@ const AudioMixerPanel: React.FC = () => {
     return () => { cancelled = true; clearTimeout(timer); };
   }, [activeDriver]);
   const hardware = asioDevices.find(device => device.asio?.name === activeDriver)?.asio;
+  const individualRoutes = useRef(new Map<string, Pick<AudioInputLine, "deviceId" | "channel">>());
   const chooseDriver = (name: string) => {
     const state = useAppStore.getState().settings;
     const current = state.audioInputLines ?? [];
+    const saved = individualRoutes.current;
+    if (!name) {
+      const main = saved.get("primary");
+      // Mapping all strips to the default microphone multiplies its signal
+      // and can clip Program. Never open an unassigned extra line unmuted.
+      const lines = current.map(line => {
+        const prior = saved.get(line.id);
+        return prior ? { ...line, ...prior } : { ...line, deviceId:null, channel:null, muted:true };
+      });
+      if (current.some(line => !saved.has(line.id))) setAsioStatus("Unassigned inputs were muted. Select their devices before unmuting.");
+      else setAsioStatus("Individual device assignments restored.");
+      void saveSettings({ asioDriver:null, asioSampleRate:0, microphoneDeviceId:main?.deviceId ?? null,
+        microphoneChannel:main?.channel ?? null, audioInputLines:lines });
+      return;
+    }
+    if (!state.asioDriver) {
+      saved.clear();
+      if (!parseAsioInput(state.microphoneDeviceId)) saved.set("primary", {deviceId:state.microphoneDeviceId,channel:state.microphoneChannel ?? null});
+      for (const line of current) if (!parseAsioInput(line.deviceId)) saved.set(line.id, {deviceId:line.deviceId,channel:line.channel});
+    }
+    setAsioStatus("");
     const count = asioDevices.find(device => device.asio?.name === name)?.asio?.inputs.length ?? 0;
     const route = (id: string | null, channel: number | null | undefined, index: number) => {
-      if (!name) return null;
       const previous = parseAsioInput(id)?.channel ?? channel;
       return asioInput(name, previous && previous <= count ? previous : index + 1);
     };

@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.75**.
+The current release is **v0.6.76**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -19,6 +19,10 @@ The current release is **v0.6.75**.
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
+
+### What's new in v0.6.76
+
+This release includes the v0.6.75 changes below. Under **Settings → General → Keep awake**, choose streaming and projection independently. Both options default to on. Streaming detects a recorder that silently stops delivering data and retries temporary capture failures within the existing five-attempt recovery limit. Manual Stop cancels retries. Power loss, computer restarts and prolonged network outages still interrupt a broadcast. Automatic stream recovery now requests a lower bitrate if a live encoder disconnects before its write timeout. Switching back from shared ASIO restores individual input assignments while the mixer remains open. Unassigned extra inputs return muted to prevent duplicate microphone audio. The slide editor now saves edited Scripture references consistently.
 
 ### What's new in v0.6.75
 

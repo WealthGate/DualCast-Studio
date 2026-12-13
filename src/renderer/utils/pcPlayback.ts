@@ -46,13 +46,21 @@ export async function startPcPlayback() {
     if (ticket === generation) stopPcPlayback("PC audio is unavailable. Check system audio capture permissions and your default playback device.");
   }
 }
-export async function houseOutputs() {
+export async function playbackOutputs() {
   const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audiooutput");
   const main = devices.find(d => d.deviceId === "default");
-  // Loopback hears the default output. Never play the capture back there.
-  if (!main?.groupId) return [];
-  return devices.filter(d => d.deviceId && d.deviceId !== "communications" && d.groupId && d.groupId !== main.groupId);
+  const physical = devices.filter(d => d.deviceId && !["default", "communications"].includes(d.deviceId));
+  // Windows can omit group IDs but expose "Default - <endpoint>".
+  // Require a positive match before allowing an additional loopback send.
+  const isDefault = (d: MediaDeviceInfo) => Boolean((main?.groupId && d.groupId === main.groupId)
+    || (d.label && (main?.label === d.label || main?.label?.endsWith(" - " + d.label))));
+  const identified = physical.some(isDefault);
+  return {
+    original: main?.label || "System default playback device",
+    outputs: physical.filter(d => !isDefault(d) && (identified || Boolean(main?.groupId && d.groupId)))
+  };
 }
+export async function houseOutputs() { return (await playbackOutputs()).outputs; }
 async function checkHouse() {
   const active = speaker;
   if (!active) return;

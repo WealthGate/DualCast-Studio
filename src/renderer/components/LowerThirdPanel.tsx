@@ -1,3 +1,4 @@
+import { sanitizeScriptureText } from "../../shared/scriptureText";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LowerThirdAnimation, LowerThirdSlide, SongLibraryEntry } from "../../shared/types";
 import { useAppStore } from "../store/useAppStore";
@@ -230,6 +231,10 @@ const LowerThirdPanel: React.FC<{ onOpenBackgrounds?: () => void }> = ({ onOpenB
     setEditingTitle(lowerThirdTitle(slide));
   };
 
+  const heading = (slide: LowerThirdSlide) => slide.kind === "scripture"
+    ? { reference: sanitizeScriptureText(editingTitle.trim()) || slide.reference, title: undefined }
+    : { title: editingTitle.trim() };
+
   const saveEditedSlide = (live = false) => {
     const text = editingText.trim();
     if (!editingSlideId || !text) return;
@@ -237,11 +242,11 @@ const LowerThirdPanel: React.FC<{ onOpenBackgrounds?: () => void }> = ({ onOpenB
     if (!current) return;
 
     if (current.id === lowerThird.programSlideId) {
-      const previewCopy = { ...current, id: createId(), text, title: editingTitle };
+      const previewCopy = { ...current, id: createId(), text, ...heading(current) };
       void stageLowerThird(insertSlideAfter(lowerThird.slides, current.id, previewCopy), previewCopy.id, live);
     } else {
       void stageLowerThird(
-        lowerThird.slides.map((slide) => slide.id === editingSlideId ? { ...slide, text, title: editingTitle } : slide),
+        lowerThird.slides.map((slide) => slide.id === editingSlideId ? { ...slide, text, ...heading(slide) } : slide),
         editingSlideId,
         live
       );
@@ -256,13 +261,13 @@ const LowerThirdPanel: React.FC<{ onOpenBackgrounds?: () => void }> = ({ onOpenB
     if (!editingSlideId || !text) return;
     const current = lowerThird.slides.find((slide) => slide.id === editingSlideId);
     if (!current) return;
-    const draft: LowerThirdSlide = { ...current, id: createId(), text: "", title: editingTitle };
+    const draft: LowerThirdSlide = { ...current, id: createId(), text: "", ...heading(current) };
     if (current.id === lowerThird.programSlideId) {
-      const previewCopy = { ...current, id: createId(), text, title: editingTitle };
+      const previewCopy = { ...current, id: createId(), text, ...heading(current) };
       const withPreviewCopy = insertSlideAfter(lowerThird.slides, current.id, previewCopy);
       void stageLowerThird(insertSlideAfter(withPreviewCopy, previewCopy.id, draft), previewCopy.id);
     } else {
-      const updated = lowerThird.slides.map((slide) => slide.id === current.id ? { ...slide, text, title: editingTitle } : slide);
+      const updated = lowerThird.slides.map((slide) => slide.id === current.id ? { ...slide, text, ...heading(slide) } : slide);
       void stageLowerThird(insertSlideAfter(updated, current.id, draft), current.id);
     }
     setEditingSlideId(draft.id);
@@ -277,7 +282,7 @@ const LowerThirdPanel: React.FC<{ onOpenBackgrounds?: () => void }> = ({ onOpenB
     if (current.id === lowerThird.programSlideId) {
       const lines = splitSlideLines(editingText);
       if (lines.length < 2) return;
-      const replacements = lines.map((text) => ({ ...current, id: createId(), text, title: editingTitle }));
+      const replacements = lines.map((text) => ({ ...current, id: createId(), text, ...heading(current) }));
       const currentIndex = lowerThird.slides.findIndex((slide) => slide.id === current.id);
       const slides = [...lowerThird.slides];
       slides.splice(currentIndex + 1, 0, ...replacements);
@@ -287,7 +292,7 @@ const LowerThirdPanel: React.FC<{ onOpenBackgrounds?: () => void }> = ({ onOpenB
       setDraftSlideId(null);
       return;
     }
-    const result = replaceSlideWithLines(lowerThird.slides.map(slide => slide.id === editingSlideId ? { ...slide, title: editingTitle } : slide), editingSlideId, editingText, createId);
+    const result = replaceSlideWithLines(lowerThird.slides.map(slide => slide.id === editingSlideId ? { ...slide, ...heading(slide) } : slide), editingSlideId, editingText, createId);
     if (!result) return;
     void stageLowerThird(result.slides, result.activeSlideId);
     setEditingSlideId(null);
@@ -489,7 +494,7 @@ const LowerThirdPanel: React.FC<{ onOpenBackgrounds?: () => void }> = ({ onOpenB
                   <button className="btn btn-primary btn-compact" onClick={() => saveEditedSlide(true)} disabled={!editingText.trim()}>Show Live (Enter)</button>
                   <button className="btn btn-outline btn-compact" onClick={addSlideAfterEditing} disabled={!editingText.trim()}>Add Slide After</button>
                   <button className="btn btn-outline btn-compact" onClick={splitEditedSlide} disabled={splitSlideLines(editingText).length < 2}>Each Line → Slide</button>
-                  <AddToScheduleButton label="edited slide" disabled={!editingText.trim()} getItem={() => ({ kind: "slides", title: editingTitle.trim() || slide.deckTitle || "Presentation", slides: [{ ...slide, title: editingTitle.trim(), text: editingText.trim() }] })} />
+                  <AddToScheduleButton label="edited slide" disabled={!editingText.trim()} getItem={() => ({ kind: "slides", title: editingTitle.trim() || slide.deckTitle || "Presentation", slides: [{ ...slide, ...heading(slide), text: editingText.trim() }] })} />
                   <button className="btn btn-outline btn-compact" onClick={cancelSlideEdit}>Cancel</button>
                 </div>
               </div>
