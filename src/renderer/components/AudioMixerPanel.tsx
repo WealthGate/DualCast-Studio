@@ -204,7 +204,8 @@ const AudioMixerPanel: React.FC = () => {
   const vstButton = useRef<HTMLButtonElement>(null);
   const [vstTarget, setVstTarget] = useState("master");
   const [vertical, setVertical] = useState(() => localStorage.getItem("openchurch:mixer-layout") !== "horizontal");
-  const audioSources = Object.values(sources).filter(supportsAudio).map(source => {
+  const eligible = Object.values(sources).filter(supportsAudio);
+  const audioSources = eligible.filter(source => !source.removedFromMixer).map(source => {
     const live = programSources[`program:${source.id}`];
     return live ? { ...source, volume: live.volume, audioEnabled: live.audioEnabled, audioScope: live.audioScope,
       audioPreset: live.audioPreset, audioEffectStrength: live.audioEffectStrength } : source;
@@ -319,6 +320,10 @@ const AudioMixerPanel: React.FC = () => {
       <div className="mixer-strip-toolbar">
         <MixerMenu title="Mixer" label="Mixer settings">
           <div className="mixer-routing">
+            {eligible.filter(source => source.removedFromMixer).map(source =>
+              <button key={source.id} onClick={() => persistSourceUpdate(source.id, { removedFromMixer:false, audioEnabled:false })}>
+                Restore {source.name} (muted)
+              </button>)}
             <label>Layout
               <select aria-label="Mixer layout" value={vertical ? "vertical" : "horizontal"} onChange={event => {
                 setVertical(event.target.value === "vertical");
@@ -453,6 +458,8 @@ const AudioMixerPanel: React.FC = () => {
                   <option value="scene">This scene</option>
                   <option value="persistent">All scenes</option>
                 </select></label>
+                <button title="Mute this source and hide its strip. Restore it from Mixer settings."
+                  onClick={() => persistSourceUpdate(source.id, { removedFromMixer:true })}>Remove audio from mixer</button>
               </MixerMenu>
               <StripLevels id={source.id} name={source.name} gain={source.volume ?? 1} vertical={vertical}
                 onChange={volume => mixSource(source.id, { volume })} onCommit={saveMix} />

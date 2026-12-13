@@ -83,7 +83,8 @@ details .form-card {margin-top:12px}
 .font-flags {display:flex; flex-wrap:wrap; gap:14px}
 .font-flags input {width:auto; min-height:0}
 #sample {background:#121927; padding:14px; overflow-wrap:anywhere; border-radius:10px}
-#lyrics-file {max-width:100%; font-size:14px}
+#bg-progress {width:100%}
+#bg-file, #lyrics-file {max-width:100%; font-size:14px}
 dialog {max-height:85dvh; overflow:auto; overflow-wrap:anywhere}
 #cue-panel {scroll-margin-top:80px}
 @media(max-width:1049px) {

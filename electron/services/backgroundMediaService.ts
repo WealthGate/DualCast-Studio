@@ -1,7 +1,9 @@
 import { app, BrowserWindow, dialog, ipcMain, WebContents } from "electron";
 import Store from "electron-store";
 import fs from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import type { IncomingMessage } from "node:http";
+import { createWriteStream, existsSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -20,6 +22,42 @@ export const listBackgroundMedia = (): BackgroundMedia[] => entries().map(({ fil
   const file = path.join(directory(), fileName);
   return { ...item, url: pathToFileURL(file).toString(), missing: !existsSync(file) };
 });
+export async function uploadBackground(request: IncomingMessage, name: string, authorized: () => boolean) {
+  const size = Number(request.headers["content-length"]);
+  if (importing || !Number.isSafeInteger(size) || size < 12 || size > 256 * 1024 ** 2 || entries().length >= 256)
+    throw Error("Upload unavailable");
+  importing = true;
+  const id = randomUUID(), temp = path.join(directory(), id + ".part");
+  let destination = temp;
+  try {
+    await fs.mkdir(directory(), {recursive:true});
+    await pipeline(request, createWriteStream(temp, {flags:"wx"}));
+    const handle = await fs.open(temp, "r");
+    const header = Buffer.alloc(16);
+    try { await handle.read(header, 0, 16, 0); } finally { await handle.close(); }
+    const prefix = header.toString("hex");
+    const ext = path.extname(name).toLowerCase();
+    const formats: Record<string, boolean> = {
+      ".png": prefix.startsWith("89504e470d0a1a0a"), ".jpg": prefix.startsWith("ffd8ff"), ".jpeg": prefix.startsWith("ffd8ff"),
+      ".gif": /^GIF8[79]a/.test(header.toString("latin1")), ".webp": /^RIFF....WEBP/s.test(header.toString("latin1")),
+      ".mp4": header.toString("latin1",4,8) === "ftyp", ".mov": header.toString("latin1",4,8) === "ftyp",
+      ".webm": prefix.startsWith("1a45dfa3")
+    };
+    if (!formats[ext] || !authorized()) throw Error("Invalid upload");
+    const fileName = id + ext;
+    const file = path.join(directory(), fileName);
+    await fs.rename(temp, file);
+    destination = file;
+    const kind = [".mp4",".mov",".webm"].includes(ext) ? "video" : "image";
+    const entry: Entry = {id, fileName, kind, name: path.win32.basename(name).slice(0,200)};
+    library().set("items", [...entries(), entry]);
+    return {id, name:entry.name, kind};
+  } catch (error) {
+    await fs.unlink(destination).catch(() => undefined);
+    throw error;
+  } finally { importing = false; }
+}
+
 export const importBackgroundMedia = async (kind: "image" | "video", owner: WebContents): Promise<BackgroundImportResult> => {
   if (kind !== "image" && kind !== "video") throw Error("Choose images or videos.");
   if (importing) throw Error("Wait for the current background import to finish.");

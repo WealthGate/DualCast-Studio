@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.73**.
+The current release is **v0.6.74**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -19,6 +19,12 @@ The current release is **v0.6.73**.
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
+
+### What's new in v0.6.74
+
+On a phone or PC, open **Display → Backgrounds**, select a screen, choose a picture or video, then **Upload to studio** and **Apply background**. Uploads stay in the studio library. Use JPG, PNG, GIF, WebP, MP4, MOV or WebM files up to 256 MB. Playback depends on the studio's supported codecs.
+
+In the desktop Audio Mixer, open a source's menu and choose **Remove audio from mixer** to mute and hide its channel while keeping the visual source. Open **Mixer → Restore** for that source to bring the channel back muted. Use ordinary Mute for temporary silence.
 
 ### What's new in v0.6.73
 

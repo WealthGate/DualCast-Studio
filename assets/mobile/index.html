@@ -126,6 +126,11 @@
             <form class="form-card" id="bg-form">
               <label>Screen<select id="bg-target"></select></label>
               <small class="muted">A sanctuary or individual screen background switches that output to independent mode.</small>
+              <label>Upload a picture or video<input id="bg-file" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.mp4,.mov,.webm"></label>
+              <small class="muted">JPG, PNG, GIF, WebP, MP4, MOV or WebM up to 256 MB. Choose a file, upload it, then apply it to the selected screen.</small>
+              <button type="button" data-control id="bg-upload">Upload to studio</button>
+              <progress id="bg-progress" hidden max="100" aria-label="Upload progress"></progress>
+              <span id="bg-message" role="status"></span>
               <label>Studio media<select id="asset"></select></label>
               <div class="two-grid"><label>Base colour<input type="color" id="base"></label><label>Fit<select id="fit"><option value="cover">Fill</option><option value="contain">Fit inside</option></select></label></div>
               <label>Opacity (%)<input id="alpha" type="range" min="0" max="100"></label>

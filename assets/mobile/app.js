@@ -43,7 +43,7 @@
       const data = await response.json();
       const version = response.headers.get("X-OpenChurch-Version");
       if (path === "/api/state" && version && version !== document.querySelector('meta[name="studio-version"]').content) {
-        if (!busy && !tickerDirty && !gainDirty && !$("text-body").value && !$("text-title").value &&
+        if (!busy && !upload && !tickerDirty && !gainDirty && !$("text-body").value && !$("text-title").value &&
             !$("pin").value && !document.querySelector("dialog[open],input:focus,textarea:focus,select:focus")) {
           location.reload();
         } else { $("remote-update").hidden = false; }
@@ -58,6 +58,9 @@
   function showLogin() {
     sessionEpoch++;
     $("confirm").close("cancel"); $("editor").close();
+    upload?.abort();
+    $("bg-file").value = "";
+    $("bg-message").textContent = "";
     editing = display = null;
     for (const id of ["edit-form","manual-form","text-form","sanctuary-form"]) $(id).reset();
     $("display-tools").hidden = true;
@@ -427,7 +430,42 @@
       [slide.live ? "Delete the live slide?" : "Delete this slide?", (slide.live ? "This clears the slide from Program. " : "") + slide.original.slice(0,160)]);
   };
 
-  let display, displayRevision = 0;
+  let display, upload, displayRevision = 0;
+  $("bg-upload").onclick = () => {
+    const file = $("bg-file").files[0], epoch = sessionEpoch;
+    const note = $("bg-message"), progress = $("bg-progress");
+    if (upload || !file || !file.size || file.size > 256 * 1024 ** 2) {
+      note.textContent = upload ? "Upload in progress…" : "Choose a picture or video up to 256 MB.";
+      return;
+    }
+    const xhr = upload = new XMLHttpRequest();
+    xhr.open("POST", "/api/background?name=" + encodeURIComponent(file.name));
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("X-OpenChurch-Remote", "1");
+    xhr.responseType = "json";
+    progress.hidden = false;
+    progress.value = 0;
+    note.textContent = "Uploading " + file.name;
+    xhr.upload.onprogress = e => { if (e.lengthComputable) progress.value = e.loaded / e.total * 100; };
+    xhr.onloadend = () => {
+      upload = null;
+      progress.hidden = true;
+      if (epoch !== sessionEpoch) return;
+      if (xhr.status === 401) { showLogin(); return; }
+      const item = xhr.response;
+      if (xhr.status !== 201 || !item?.id) {
+        note.textContent = item?.message || "Upload interrupted. Check your connection and try again.";
+        return;
+      }
+      displayRevision++;
+      display.media.push(item);
+      $("asset").add(new Option(item.name + " · " + item.kind, item.id));
+      $("asset").value = item.id;
+      $("bg-file").value = "";
+      note.textContent = "Uploaded. Check the selected screen, then choose Apply background.";
+    };
+    xhr.send(file);
+  };
   function previewFont() {
     Object.assign($("sample").style, {fontFamily:value("family"), fontWeight:checked("bold") ? "bold" : "normal",
       fontStyle:checked("italic") ? "italic" : "normal", textDecoration:checked("underline") ? "underline" : "none",

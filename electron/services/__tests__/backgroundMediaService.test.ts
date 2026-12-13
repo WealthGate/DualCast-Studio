@@ -18,7 +18,9 @@ vi.mock("electron-store", () => ({ default: class {
   get() { return mocks.items; }
   set(_key: string, value: unknown[]) { mocks.save(value); mocks.items = value; }
 } }));
-import { deleteBackgroundMedia, importBackgroundMedia, listBackgroundMedia, registerBackgroundMediaIpc } from "../backgroundMediaService";
+import { Readable } from "node:stream";
+import type { IncomingMessage } from "node:http";
+import { uploadBackground, deleteBackgroundMedia, importBackgroundMedia, listBackgroundMedia, registerBackgroundMediaIpc } from "../backgroundMediaService";
 import { IpcChannels } from "../../../src/shared/ipc";
 import type { WebContents } from "electron";
 
@@ -32,6 +34,16 @@ beforeEach(async () => {
 afterAll(async () => { for (const folder of folders) await fs.rm(folder, { recursive: true, force: true }); });
 
 describe("managed background uploads", () => {
+  it("stores streamed video by generated ID and removes rejected or revoked uploads", async () => {
+    const bytes = Buffer.from("000000186674797069736f6d0000000069736f6d6d703432", "hex");
+    const request = () => Object.assign(Readable.from([bytes]), {headers:{"content-length":String(bytes.length)}}) as unknown as IncomingMessage;
+    const saved = await uploadBackground(request(), "../Sunday.mp4", () => true);
+    expect(saved).toMatchObject({kind:"video", name:"Sunday.mp4"});
+    expect(await fs.readFile(fileURLToPath(listBackgroundMedia()[0].url))).toEqual(bytes);
+    await expect(uploadBackground(request(), "picture.png", () => true)).rejects.toThrow();
+    await expect(uploadBackground(request(), "revoked.mp4", () => false)).rejects.toThrow();
+    expect(await fs.readdir(path.join(mocks.userData, "background-media"))).toEqual([saved.id + ".mp4"]);
+  });
   it("copies uploads, lists their names and types, and survives a moved original", async () => {
     const source = path.join(mocks.userData, "welcome.png"); await fs.writeFile(source, "image bytes");
     mocks.choose.mockResolvedValue({ canceled: false, filePaths: [source] });

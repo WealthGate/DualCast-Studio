@@ -108,6 +108,7 @@ type SourceBase = {
   rect: SourceRect;
   enabled: boolean;
   audioEnabled: boolean;
+  removedFromMixer?: boolean;
   audioScope?: AudioRoutingScope;
   audioPreset?: AudioInputPreset;
   audioEffectStrength?: number;

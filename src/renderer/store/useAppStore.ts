@@ -209,7 +209,7 @@ type AppState = {
   moveSourceInScene: (sceneId: string, sourceId: string, direction: -1 | 1) => void;
   updateSourceRect: (sourceId: string, rect: SourceRect) => void;
   updateSource: (sourceId: string, update: Partial<Source>) => void;
-  mixSource: (sourceId: string, update: Partial<Pick<Source, "volume" | "audioEnabled" | "audioScope" | "audioPreset" | "audioEffectStrength">>) => void;
+  mixSource: (sourceId: string, update: Partial<Pick<Source, "volume" | "removedFromMixer" | "audioEnabled" | "audioScope" | "audioPreset" | "audioEffectStrength">>) => void;
   toggleSourceEnabled: (sourceId: string) => void;
   toggleSourceAudio: (sourceId: string) => void;
   toggleSourceLocked: (sourceId: string) => void;
@@ -588,6 +588,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   mixSource: (sourceId, update) => set(state => {
     const source = state.sources[sourceId];
     if (!source) return state;
+    if (update.removedFromMixer) update = { ...update, audioEnabled:false };
+    else if (update.audioEnabled) update = { ...update, removedFromMixer:false };
     const programId = `program:${sourceId}`;
     const live = state.programSources[programId];
     return {
@@ -617,7 +619,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       return {
         sources: {
           ...state.sources,
-          [sourceId]: { ...current, audioEnabled: !current.audioEnabled }
+          [sourceId]: { ...current, removedFromMixer:false, audioEnabled: !current.audioEnabled }
         }
       };
     }),

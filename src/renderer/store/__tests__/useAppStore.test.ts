@@ -110,6 +110,10 @@ describe("Preview and Program isolation", () => {
       name: "Title", volume: 0.4, audioEnabled: true, audioScope: "persistent"
     });
     expect(useAppStore.getState().sources["text-a"].name).toBe("Staged title");
+    store.mixSource("text-a", { removedFromMixer: true });
+    expect(useAppStore.getState().programSources["program:text-a"]).toMatchObject({removedFromMixer:true, audioEnabled:false});
+    store.mixSource("text-a", { removedFromMixer:false });
+    expect(useAppStore.getState().sources["text-a"]).toMatchObject({removedFromMixer:false, audioEnabled:false, volume:0.4});
   });
 
   it("keeps the live Program scene when Preview tries to delete it", () => {

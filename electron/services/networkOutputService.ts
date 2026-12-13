@@ -98,7 +98,7 @@ export const createNetworkOutputServer = (options: HubOptions) => {
       if (isApi) {
         const origin = request.headers.origin;
         if (origin && origin !== `http://${host}` && origin !== `https://${host}` && origin !== externalOrigin) { json(response, 403, { message: "Cross-origin control is not allowed." }); return; }
-        if (request.method === "POST" && (request.headers["x-openchurch-remote"] !== "1" || !request.headers["content-type"]?.startsWith("application/json"))) {
+        if (request.method === "POST" && (request.headers["x-openchurch-remote"] !== "1" || (url.pathname === "/api/background" ? request.headers["content-type"] !== "application/octet-stream" : !request.headers["content-type"]?.startsWith("application/json")))) {
           json(response, 403, { message: "Use the OpenChurch mobile control app." }); return;
         }
       }
@@ -143,6 +143,17 @@ export const createNetworkOutputServer = (options: HubOptions) => {
         const token = request.headers.cookie?.match(/(?:^|;\s*)openchurch-remote=([a-f0-9]{64})(?:;|$)/)?.[1] ?? "";
         const session = sessions.get(token);
         if (!session || session.expiresAt <= Date.now()) { sessions.delete(token); json(response, 401, { message: "Unlock the remote with the studio PIN." }); return; }
+        if (url.pathname === "/api/background" && request.method === "POST") {
+          try {
+            const { uploadBackground } = await import("./backgroundMediaService");
+            const item = await uploadBackground(request, url.searchParams.get("name") ?? "",
+              () => sessions.get(token) === session && session.expiresAt > Date.now());
+            json(response, 201, item);
+          } catch {
+            json(response, 400, {message:"Upload failed. Check the file format, available storage and library capacity, then retry when no other import is running."});
+          }
+          return;
+        }
         if (url.pathname === "/api/logout" && request.method === "POST") {
           sessions.delete(token); response.setHeader("Set-Cookie", "openchurch-remote=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"); json(response, 200, { ok: true }); return;
         }

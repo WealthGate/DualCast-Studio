@@ -12,9 +12,9 @@ if (!process.versions.electron) {
     const vite = spawn(process.execPath, [path.join(root, "node_modules/vite/bin/vite.js"), "--host", "127.0.0.1", "--port", "5176", "--strictPort"], { cwd: root, env, windowsHide: true, stdio: "ignore" });
     let electron;
     try {
-      for (let i = 0; i < 100; i++) {
+      for (let i = 0; i < 600; i++) {
         if (await fetch("http://127.0.0.1:5176").then(response => response.ok).catch(() => false)) break;
-        if (i === 99) throw Error("Verification renderer did not start.");
+        if (i === 599) throw Error("Verification renderer did not start.");
         await new Promise(resolve => setTimeout(resolve, 100));
       }
       electron = spawn(require("electron"), [__filename], { cwd: root, env, windowsHide: true, stdio: "inherit" });
@@ -199,6 +199,15 @@ if (!process.versions.electron) {
       await js("document.getElementById('base').value='#123456';document.getElementById('bg-form').requestSubmit()");
       await until("document.getElementById('display-note').textContent.includes('Background updated')", "background update");
       assert(await studio.webContents.executeJavaScript(`import('/store/useAppStore.ts').then(({useAppStore:s})=>{const settings=s.getState().settings;return settings.lowerThird.design.content.fontSize===41 && settings.displayBackgrounds.program.color==='#123456'})`), "Remote font and background persist in studio settings");
+      await js(`(async()=>{
+        const dt=new DataTransfer(), canvas=document.createElement('canvas');
+        const blob=await new Promise(resolve=>canvas.toBlob(resolve));
+        dt.items.add(new File([blob],'Sunday.png',{type:'image/png'}));
+        document.getElementById('bg-file').files=dt.files;
+        document.getElementById('bg-upload').click();
+      })()`);
+      await until("document.getElementById('bg-message').textContent.startsWith('Uploaded.')", "phone image upload");
+      assert(await js("document.getElementById('asset').selectedOptions[0].textContent.includes('Sunday.png')"), "Uploaded image selected for application");
       clearInterval(heartbeat); network.updateRemoteControlState(null);
       await until(`!document.getElementById('offline').hidden`, "disconnected banner");
       assert(await js(`[...document.querySelectorAll('[data-control]')].every(button=>button.disabled)`), "Disconnected studio disables every production control");
