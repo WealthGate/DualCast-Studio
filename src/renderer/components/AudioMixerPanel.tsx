@@ -10,11 +10,12 @@ import ProgramEqualizerControls from "./ProgramEqualizerControls";
 import AudioPluginsPanel from "./AudioPluginsPanel";
 import { asioInput, parseAsioInput, type AsioDevice } from "../../shared/asio";
 import { usePcPlayback, startPcPlayback, stopPcPlayback, routeHouse, setHouseGain, playbackOutputs } from "../utils/pcPlayback";
+import { MixerLayout, MixerStrip, ResetStrips } from "./MixerStrip";
 import Meter from "./AudioMeter";
 import StreamAudioCheck from "./StreamAudioCheck";
 import StudioSlider from "./StudioSlider";
 
-const PcPlayback = () => {
+const PcPlayback = ({openOnMount=false}:{openOnMount?:boolean}) => {
   const pc = usePcPlayback();
   const monitoring = useAppStore(s => s.isProgramAudioMonitoring);
   const muted = useAppStore(s => s.settings.audioMode === "none");
@@ -30,7 +31,7 @@ const PcPlayback = () => {
     navigator.mediaDevices.addEventListener("devicechange", refresh);
     return () => { active = false; navigator.mediaDevices.removeEventListener("devicechange", refresh); };
   }, [pc.stream]);
-  return <MixerMenu title={pc.stream ? "PC audio • On" : "PC audio"} label="PC playback audio">
+  return <MixerMenu title={pc.stream ? "PC audio • On" : "PC audio"} label="PC playback audio" openOnMount={openOnMount}>
     <p>Capture all sound on the default PC output, including notifications. Turn off Program monitoring first to prevent feedback.</p>
     <button disabled={monitoring && !pc.stream && !pc.starting} onClick={() => pc.stream || pc.starting ? stopPcPlayback() : void startPcPlayback()}>
       {pc.starting ? "Cancel capture" : pc.stream ? "Stop PC audio" : "Start PC audio"}
@@ -47,7 +48,7 @@ const PcPlayback = () => {
       <label>Program level · {Math.round(pc.gain*100)}%
         <input type="range" min="0" max="2" step="0.01" value={pc.gain} onChange={e => usePcPlayback.setState({gain:Number(e.target.value)})}/>
       </label>
-      <Meter id="pc-playback" label="PC audio" horizontal />
+
       <label>In-house audience · extra output
         <select value={pc.house} onChange={e => void routeHouse(e.target.value)}>
           <option value="">Original PC output only</option>
@@ -174,6 +175,7 @@ const InputLineControls: React.FC<{
   const issue = useAppStore(state => state.audioInputIssues[line.deviceId || "default"]);
 
   return (
+    <MixerStrip id={meterId} name={line.name}>
     <article className="mixer-input-line" aria-label={line.name}>
       <MixerMenu title={line.name} label={`${line.name} settings`} openOnMount={openSettings}>
         <div className="mixer-input-fields">
@@ -215,7 +217,7 @@ const InputLineControls: React.FC<{
       <button type="button" className="mixer-mute" aria-label={`Mute ${line.name}`} aria-pressed={line.muted}
         onClick={() => onChange({ muted: !line.muted })}>{line.muted ? "Muted" : "Mute"}</button>
       {enabled && !line.muted && (issue ? <span className="mixer-input-status" role="alert" title={issue}>{issue}</span> : <InputStatus id={meterId} wholeDevice={line.channel === null} />)}
-    </article>
+    </article></MixerStrip>
   );
 };
 
@@ -249,6 +251,11 @@ const AudioMixerPanel: React.FC = () => {
   };
   const [microphones, setMicrophones] = useState<MicrophoneDevice[]>([]);
   const [newLineId, setNewLineId] = useState<string>();
+  const deletion = useRef<HTMLDialogElement>(null);
+  const [deleteId, setDeleteId] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const affected = useAppStore(state => state.scenes).filter(scene => scene.sourceIds.includes(deleteId));
   const [settingsError, setSettingsError] = useState("");
   const activeInserts = useAppStore(state => state.programPlugin?.inserts);
   const vstButton = useRef<HTMLButtonElement>(null);
@@ -261,6 +268,7 @@ const AudioMixerPanel: React.FC = () => {
       audioPreset: live.audioPreset, audioEffectStrength: live.audioEffectStrength } : source;
   });
   const pcActive = usePcPlayback(s => !!s.stream || s.starting);
+  const playback = usePcPlayback();
   const microphoneEnabled = settings.audioMode === "microphone" || settings.audioMode === "both";
   const lines = settings.audioInputLines ?? [];
   const vstTargets = [
@@ -389,13 +397,24 @@ const AudioMixerPanel: React.FC = () => {
   const master = settings.audioDynamics === "master" || settings.audioDynamics === "both";
   return (
     <section className={`compact-dock-panel audio-mixer-panel ${vertical ? "mixer-vertical" : "mixer-horizontal"}`}>
+      <MixerLayout vertical={vertical} ids={["master","microphone", ...(playback.stream ? ["pc-playback"] : []), ...lines.map(line => audioInputMeterId(line.id)), ...audioSources.map(source => "source:"+source.id)]}>
       <div className="mixer-strip-toolbar">
         <MixerMenu title="Mixer" label="Mixer settings">
           <div className="mixer-routing">
             {eligible.filter(source => source.removedFromMixer).map(source =>
-              <button key={source.id} onClick={() => persistSourceUpdate(source.id, { removedFromMixer:false, audioEnabled:false })}>
-                Restore {source.name} (muted)
-              </button>)}
+              <div key={source.id} className="removed-strip">
+                <button onClick={() => persistSourceUpdate(source.id, { removedFromMixer:false, audioEnabled:false })}>
+                  Restore {source.name} (muted)
+                </button>
+                <button className="delete-strip" aria-label={"Delete " + source.name + " permanently"} onClick={event => {
+                  event.currentTarget.closest<HTMLElement>(".mixer-menu")?.hidePopover();
+                  setDeleteId(source.id);
+                  setDeleteError("");
+                  deletion.current?.showModal();
+                }}>Delete</button>
+              </div>)}
+            <small>Drag the top grip to move a channel. Drag its bottom edge to resize, or double-click it to fill the panel.</small>
+            <ResetStrips />
             <label>Layout
               <select aria-label="Mixer layout" value={vertical ? "vertical" : "horizontal"} onChange={event => {
                 setVertical(event.target.value === "vertical");
@@ -436,7 +455,7 @@ const AudioMixerPanel: React.FC = () => {
             <StreamAudioCheck />
           </div>
         </MixerMenu>
-        <PcPlayback />
+        {!playback.stream && <PcPlayback />}
         <MixerMenu title="VST" label="VST effects" buttonRef={vstButton}>
           <AudioPluginsPanel
             target={vstTargets.some(item => item.id === vstTarget) ? vstTarget : "master"} targets={vstTargets} onTargetChange={setVstTarget} />
@@ -473,7 +492,7 @@ const AudioMixerPanel: React.FC = () => {
       {asioStatus && <p role="status" className="field-help">{asioStatus}</p>}
       {settingsError && <p role="alert" className="mixer-input-status">{settingsError}</p>}
       <div className="mixer-strips" aria-label="Mixer channels">
-        <div className="mixer-master">
+        <MixerStrip id="master" name="Program Master"><div className="mixer-master">
           <MixerMenu title="Program Master" label="Program Master settings">
             <label>Dynamics
               <select className="mixer-scope" aria-label="Program mastering effect" value={settings.audioDynamics ?? "off"}
@@ -491,7 +510,7 @@ const AudioMixerPanel: React.FC = () => {
           </MixerMenu>
           <StripLevels id="master" name="Program master" gain={settings.masterAudioGain} vertical={vertical}
             onChange={masterAudioGain => { void saveSettings({ masterAudioGain }); }} />
-        </div>
+        </div></MixerStrip>
         <section className="mixer-inputs" aria-label="Audio input lines">
           <InputLineControls meterId="microphone" sharedDriver={activeDriver} devices={[...microphones, ...asioDevices]} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
             line={{ id: "microphone", name: "Primary microphone", deviceId: settings.microphoneDeviceId === "default" ? null : settings.microphoneDeviceId,
@@ -506,6 +525,17 @@ const AudioMixerPanel: React.FC = () => {
               ...(patch.effectStrength !== undefined ? { microphoneEffectStrength: patch.effectStrength } : {})
             }); }}
           />
+          {playback.stream && <MixerStrip id="pc-playback" name="PC playback">
+            <article className="mixer-input-line" aria-label="PC playback">
+              <PcPlayback openOnMount />
+              <StripLevels id="pc-playback" name="PC playback" gain={playback.gain} vertical={vertical}
+                onChange={gain => usePcPlayback.setState({gain})} />
+              <button className="mixer-mute" aria-pressed={!playback.online}
+                onClick={() => usePcPlayback.setState({online:!playback.online})}>
+                {playback.online ? "Mute send" : "Send live"}
+              </button>
+            </article>
+          </MixerStrip>}
           {lines.map(line => <InputLineControls key={line.id} line={line} meterId={audioInputMeterId(line.id)}
             enabled={microphoneEnabled} sharedDriver={activeDriver} devices={[...microphones, ...asioDevices]} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
             onChange={patch => editLine(line.id, patch)} onRemove={() => {
@@ -515,7 +545,7 @@ const AudioMixerPanel: React.FC = () => {
         </section>
         {audioSources.length > 0 ? <div className="mixer-channels" aria-label="Scene audio sources">
           {audioSources.map((source) => (
-            <div key={source.id} className={`mixer-channel ${source.audioEnabled ? "active" : "muted"}`}>
+            <MixerStrip key={source.id} id={"source:"+source.id} name={source.name}><div className={`mixer-channel ${source.audioEnabled ? "active" : "muted"}`}>
               <MixerMenu title={source.name} label={`${source.name} settings`}>
                 <label>Effect<EffectSelect name={source.name} value={source.audioPreset ?? "clean"}
                   onChange={audioPreset => persistSourceUpdate(source.id, { audioPreset })} /></label>
@@ -542,10 +572,30 @@ const AudioMixerPanel: React.FC = () => {
               >
                 {source.audioEnabled ? "Mute" : "Unmute"}
               </button>
-            </div>
+            </div></MixerStrip>
           ))}
         </div> : null}
       </div>
+      </MixerLayout>
+      <dialog ref={deletion} className="delete-source-dialog" aria-labelledby="delete-source-title"
+        onCancel={e => { if (deleting) e.preventDefault(); }}>
+        <h3 id="delete-source-title">Delete {sources[deleteId]?.name} permanently?</h3>
+        <p>This removes the source, including any picture, from the studio and all scenes. The original file stays on disk.</p>
+        {affected.length > 0 && <p>Affected scenes: {affected.map(s => s.name).join(", ")}</p>}
+        {programSources["program:"+deleteId] && <strong>This also removes it from Program immediately.</strong>}
+        {deleteError && <p role="alert">{deleteError}</p>}
+        <div>
+          <button disabled={deleting} onClick={() => deletion.current?.close()}>Cancel</button>
+          <button className="delete-strip" disabled={deleting || !sources[deleteId]?.removedFromMixer} onClick={async () => {
+            setDeleting(true);
+            try {
+              await useAppStore.getState().deleteRemovedSource(deleteId);
+              deletion.current?.close();
+            } catch (error) { setDeleteError(error instanceof Error ? error.message : "Could not save the deletion."); }
+            finally { setDeleting(false); }
+          }}>Delete permanently</button>
+        </div>
+      </dialog>
     </section>
   );
 };

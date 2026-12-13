@@ -4227,3 +4227,31 @@ body.projection-mode, body.projection-mode * { cursor: none !important; }
   .menu-panel, .dock-menu {max-height: 50dvh}
   .studio-modal {max-height: calc(100dvh - 24px); padding: 12px}
 }
+
+/* The handles sit outside the fader's hit area. Reordering only changes CSS
+   order, leaving active meters, popovers and audio nodes mounted. */
+.arrange-strip {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.arrange-strip :is(.strip-grip,.strip-size) {
+  display:grid;place-items:center;width:100%;min-width:0;min-height:0;height:15px;
+  padding:0;border:0;border-radius:4px;background:var(--panel-strong);color:var(--muted);
+  line-height:1;font-size:14px;touch-action:none;user-select:none;cursor:grab;
+}
+.arrange-strip .strip-size {cursor:ns-resize;height:12px}
+.strip-size span {width:30%;height:3px;border-radius:4px;background:currentColor}
+.arrange-strip :is(.strip-grip,.strip-size):is(:hover,:focus-visible),.strip-moving .strip-grip,.strip-resizing .strip-size {
+  color:var(--accent-2);background:color-mix(in srgb,var(--accent-2) 18%,var(--panel-strong))
+}
+.strip-moving {opacity:.65}
+.strip-target {outline:2px solid var(--accent-2);outline-offset:-1px;border-radius:5px}
+.mixer-vertical .arrange-strip .mixer-levels {height:calc(90px + var(--strip-extra))}
+.mixer-vertical .arrange-strip .meter-bar {background-size:100% calc(90px + var(--strip-extra))}
+.mixer-horizontal .arrange-strip .mixer-levels {padding-block:calc(var(--strip-extra) / 2)}
+.mixer-horizontal .arrange-strip .mixer-master {position:static;grid-column:auto}
+.mixer-horizontal .arrange-strip.first-strip[data-strip-id="master"] {grid-column:1/-1}
+.removed-strip {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.removed-strip button,.delete-source-dialog {overflow-wrap:anywhere}
+.delete-strip {background:#922f40;color:white;border:1px solid #c45062;border-radius:4px;padding:6px 9px}
+.delete-source-dialog {background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:10px;width:min(390px,85vw);padding:18px}
+.delete-source-dialog::backdrop {background:#0009}
+.delete-source-dialog > div {margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.delete-source-dialog [role=alert] {color:#ff9099}

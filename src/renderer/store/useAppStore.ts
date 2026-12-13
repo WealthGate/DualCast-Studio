@@ -235,6 +235,7 @@ type AppState = {
   addPresentationSourceToScene: (sceneId: string, source: Omit<Source, "id">) => Promise<void>;
   addSourceToScene: (sceneId: string, source: Omit<Source, "id">) => void;
   removeSourceFromScene: (sceneId: string, sourceId: string) => void;
+  deleteRemovedSource: (sourceId: string) => Promise<void>;
   moveSourceInScene: (sceneId: string, sourceId: string, direction: -1 | 1) => void;
   updateSourceRect: (sourceId: string, rect: SourceRect) => void;
   updateSource: (sourceId: string, update: Partial<Source>) => void;
@@ -552,6 +553,41 @@ export const useAppStore = create<AppState>((set, get) => ({
         scene.id === sceneId ? { ...scene, sourceIds: [...scene.sourceIds, id] } : scene
       )
     }));
+  },
+  deleteRemovedSource: async sourceId => {
+    const state = get();
+    const source = state.sources[sourceId];
+    if (!source?.removedFromMixer) throw Error("This source has already been restored or deleted.");
+    if (source.locked || state.groups.some(group => group.id === source.groupId && group.locked))
+      throw Error("Unlock this source and its group before deleting it.");
+    if (state.scenes.some(scene => scene.locked && scene.sourceIds.includes(sourceId)))
+      throw Error("Unlock the affected scenes before deleting this source.");
+    const without = (scene: Scene, id: string) => scene.sourceIds.includes(id)
+      ? { ...scene, sourceIds: scene.sourceIds.filter(key => key !== id) } : scene;
+    const omit = (sources: Record<string, Source>, id: string) => {
+      if (!Object.prototype.hasOwnProperty.call(sources, id)) return sources;
+      const result = { ...sources };
+      delete result[id];
+      return result;
+    };
+    const scenes = state.scenes.map(scene => without(scene, sourceId));
+    const sources = omit(state.sources, sourceId);
+    const { groups, previewSceneId, programSceneId } = state;
+    // Leave the source available for retry if saving the project fails.
+    await state.updateSettings({studioState:{scenes, sources, groups, previewSceneId, programSceneId}});
+    set(current => {
+      const id = "program:" + sourceId;
+      const picture = current.presentedProgram;
+      return {
+        sources: omit(current.sources, sourceId),
+        scenes: current.scenes.map(scene => without(scene, sourceId)),
+        selectedSourceId: current.selectedSourceId === sourceId ? null : current.selectedSourceId,
+        programSources: omit(current.programSources, id),
+        programSceneSnapshot: current.programSceneSnapshot && without(current.programSceneSnapshot, id),
+        presentedProgram: picture?.sources[id] ? { ...picture, sources:omit(picture.sources, id),
+          scene:picture.scene && without(picture.scene, id) } : picture
+      };
+    });
   },
   removeSourceFromScene: (sceneId, sourceId) => {
     set((state) => {

@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.76**.
+The current release is **v0.6.77**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -19,6 +19,12 @@ The current release is **v0.6.76**.
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
+
+### What's new in v0.6.77
+
+- Drag a channel by its top grip onto another channel to change the order. Use the bottom edge to lengthen or shorten it. Double-click that edge to fill the available height. Vertical faders and meters grow together. With a handle focused, use arrow keys to move or resize, or Home on the bottom handle to return to the compact height.
+- The layout is saved on this computer. Choose **Mixer → Reset mixer arrangement** to return to the default order and sizes. PC playback appears as a movable strip while capture is on.
+- Under **Mixer**, choose **Restore** to bring a hidden source back muted, or **Delete** to remove the entire source from the project. Confirm only if you want it removed from every affected scene, including any live picture. Original files remain on disk.
 
 ### What's new in v0.6.76
 

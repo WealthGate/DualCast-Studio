@@ -116,6 +116,24 @@ describe("Preview and Program isolation", () => {
     expect(useAppStore.getState().sources["text-a"]).toMatchObject({removedFromMixer:false, audioEnabled:false, volume:0.4});
   });
 
+  it("deletes a removed source from every scene and Program only after saving", async () => {
+    const state = useAppStore.getState();
+    state.setStudioState({ ...studioState, scenes:[...studioState.scenes, {id:"other",name:"Other",sourceIds:["text-a"]}] });
+    await expect(state.deleteRemovedSource("text-a")).rejects.toThrow("restored");
+    state.mixSource("text-a", {removedFromMixer:true});
+    const save = vi.fn().mockRejectedValueOnce(Error("Disk full")).mockImplementation(async patch => ({...state.settings,...patch}));
+    vi.stubGlobal("window", {dualcast:{updateSettings:save}});
+    await expect(state.deleteRemovedSource("text-a")).rejects.toThrow("Disk full");
+    expect(useAppStore.getState().sources["text-a"]).toBeDefined();
+    await state.deleteRemovedSource("text-a");
+    const after = useAppStore.getState();
+    expect(after.scenes.every(scene => !scene.sourceIds.length)).toBe(true);
+    expect(after.programSceneSnapshot?.sourceIds).toEqual([]);
+    expect(after.sources["text-a"]).toBeUndefined();
+    expect(after.programSources["program:text-a"]).toBeUndefined();
+    expect(save.mock.calls[1][0].studioState.sources).toEqual({});
+  });
+
   it("keeps the live Program scene when Preview tries to delete it", () => {
     useAppStore.getState().removeScene("scene-a");
 

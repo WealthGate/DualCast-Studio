@@ -37,6 +37,31 @@ module.exports = async function verifyAudioMixer(window) {
   })()`, true);
   window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Up" });
   window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Up" });
+  const drag = async (resize) => {
+    const coords = await window.webContents.executeJavaScript(`(() => {
+      const {panel} = window.checkMixer;
+      const grip = panel.querySelector('[data-strip-id="microphone"] .strip-${resize ? "size" : "grip"}');
+      grip.scrollIntoView({block:'center'});
+      const center = node => { const r=node.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}; };
+      const start = center(grip);
+      return {start, end:${resize ? "{x:start.x,y:start.y+32}" : "center(panel.querySelector('[data-strip-id=master] .strip-grip'))"}};
+    })()`);
+    const send = (type, point, args) => window.webContents.sendInputEvent({type, ...point, ...args});
+    send("mouseMove",coords.start,{});
+    send("mouseDown",coords.start,{button:"left",clickCount:1});
+    await new Promise(resolve => setTimeout(resolve,50));
+    send("mouseMove",coords.end,{button:"left",modifiers:["leftButtonDown"]});
+    await new Promise(resolve => setTimeout(resolve,50));
+    send("mouseUp",coords.end,{button:"left",clickCount:1});
+    await window.webContents.executeJavaScript(`(async()=>{
+      const {panel,until}=window.checkMixer;
+      const strip=panel.querySelector('[data-strip-id=microphone]');
+      await until(() => ${resize ? "strip.querySelector('.mixer-levels').getBoundingClientRect().height>=120" : "strip.style.order==='0'"},'Pointer drag failed: ${resize ? "resize" : "move"}');
+      strip.querySelector('.strip-${resize ? "size" : "grip"}').dispatchEvent(new KeyboardEvent('keydown',{key:'${resize ? "Home" : "ArrowRight"}',bubbles:true}));
+    })()`);
+  };
+  await drag(false);
+  await drag(true);
   const result = await window.webContents.executeJavaScript(`(async () => {
     const { store, assert, until, byLabel, button, choose, panel, program } = window.checkMixer;
     await until(() => Number(program.value) > 1, 'Master fader did not respond to Up Arrow');
@@ -166,6 +191,31 @@ module.exports = async function verifyAudioMixer(window) {
     byLabel('Keyboard settings', second).click();
     byLabel('Remove Keyboard', second).click();
     await until(() => !byLabel('Keyboard', panel), 'Remove line did not remove Keyboard');
+    const primaryStrip = panel.querySelector('[data-strip-id="microphone"]');
+    const move = primaryStrip.querySelector('.strip-grip'), size = primaryStrip.querySelector('.strip-size');
+    const key = (el,key) => el.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true}));
+    const level = primaryStrip.querySelector('.mixer-levels'), beforeHeight = level.getBoundingClientRect().height;
+    key(size,'ArrowDown');
+    await until(() => level.getBoundingClientRect().height > beforeHeight, 'Vertical strip did not grow');
+    key(move,'ArrowLeft');
+    await until(() => primaryStrip.style.order==='0','Could not move primary before master');
+    assert(store.getState().programAudioStream.getAudioTracks()[0]===originalTrack, 'Layout replaced live audio');
+    byLabel('Mixer settings',panel).click();
+    button('Reset mixer arrangement',panel).click();
+    await until(() => primaryStrip.style.order==='1' && level.getBoundingClientRect().height===beforeHeight,'Reset failed');
+    byLabel('Mixer settings',panel).click();
+    byLabel('Scene tone settings',panel).click();
+    button('Remove audio from mixer',panel).click();
+    await until(() => !panel.querySelector('[data-strip-id="source:tone"]'), 'Channel did not hide');
+    byLabel('Mixer settings',panel).click();
+    byLabel('Delete Scene tone permanently',panel).click();
+    await until(() => panel.querySelector('dialog[open]'),'Delete confirmation missing');
+    button('Cancel',panel).click();
+    assert(store.getState().sources.tone,'Cancel deleted the source');
+    byLabel('Mixer settings',panel).click();
+    byLabel('Delete Scene tone permanently',panel).click();
+    button('Delete permanently',panel).click();
+    await until(() => !store.getState().sources.tone && !store.getState().programSources['program:tone'],'Source not deleted');
     choose(mode, 'none');
     await until(() => output.stream.getAudioTracks()[0].readyState === 'ended', 'Mute all did not release the input capture');
     oscillators.forEach(oscillator => oscillator.stop());
