@@ -16,7 +16,7 @@ export const getSanctuaryDisplayState = (state: ContentState): SanctuaryDisplayS
     if (slide) {
       cueId = slide.id;
       text = state.isLowerThirdHidden ? "" : slide.text;
-      reference = state.isLowerThirdHidden ? "" : state.settings.lowerThird.mode === "designer" ? lowerThirdTitle(slide) : slide.reference ?? "";
+      reference = state.isLowerThirdHidden ? "" : state.settings.lowerThird.mode === "designer" || slide.kind === "scripture" ? lowerThirdTitle(slide) : slide.reference ?? "";
     } else {
       cueId = `scene:${state.programSceneSnapshot?.id ?? "empty"}:${state.programSceneSnapshot?.sourceIds.join(",") ?? ""}`;
       const visible = visiblePresentationSourceIds(state.programSceneSnapshot, state.programSources, state.settings.lowerThird.allowMultipleTextLayers, false);

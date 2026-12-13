@@ -66,6 +66,7 @@ const App: React.FC = () => {
     displayTextMode,
     isLowerThirdHidden,
     isCutToBlack,
+    blankScreens,
     isFrozen,
     settings
   } = useAppStore();
@@ -172,12 +173,13 @@ const App: React.FC = () => {
       frameRate: settings.frameRate,
       programSceneId: presentedProgram ? presentedProgram.scene?.id ?? null : programSceneId,
       isCutToBlack,
+      blankScreens,
       isFrozen,
       qualityPreset: settings.qualityPreset,
       sanctuary: getSanctuaryDisplayState(output),
       backgrounds: settings.displayBackgrounds
     });
-  }, [presentedProgram, programSceneId, programSceneSnapshot, programSources, displayTextMode, isLowerThirdHidden, isCutToBlack, isFrozen, settings.qualityPreset, settings.frameRate, settings.sanctuaryDisplay, settings.lowerThird, settings.displayBackgrounds]);
+  }, [presentedProgram, programSceneId, programSceneSnapshot, programSources, displayTextMode, isLowerThirdHidden, isCutToBlack, blankScreens, isFrozen, settings.qualityPreset, settings.frameRate, settings.sanctuaryDisplay, settings.lowerThird, settings.displayBackgrounds]);
 
   useEffect(() => {
     const unsubscribe = window.dualcast.onHotkey((action) => {

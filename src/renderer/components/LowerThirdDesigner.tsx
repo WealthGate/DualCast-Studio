@@ -84,7 +84,7 @@ const LowerThirdDesigner: React.FC = () => {
     const id = original && (live || original.id !== current.programSlideId) ? original.id : newId();
     if (!current.slides.some(item => item.id === id) && current.slides.length >= 500) { setMessage("Remove unused slides before adding another card (500-slide limit)."); return; }
     const clean = (value: string) => original?.kind === "scripture" ? sanitizeScriptureText(value) : value;
-    const slide: LowerThirdSlide = { ...original, id, title: clean(title.trim()), text: clean(content.trim()), kind: original?.kind ?? "text", deckId: original?.deckId ?? id, deckTitle: original?.kind && original.kind !== "text" ? original.deckTitle : title.trim() || "Designer card" };
+    const slide: LowerThirdSlide = { ...original, id, ...(original?.kind === "scripture" ? { reference: clean(title.trim()) || original.reference, title: undefined } : { title: clean(title.trim()) }), text: clean(content.trim()), kind: original?.kind ?? "text", deckId: original?.deckId ?? id, deckTitle: original?.kind && original.kind !== "text" ? original.deckTitle : title.trim() || "Designer card" };
     const slides = current.slides.some(item => item.id === id) ? current.slides.map(item => item.id === id ? slide : item) : [...current.slides, slide];
     setEditingId(id); setBusy(true);
     if (live) published.current = JSON.stringify([id, title, content]);

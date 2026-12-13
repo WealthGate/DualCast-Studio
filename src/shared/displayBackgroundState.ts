@@ -17,6 +17,7 @@ export function modeForDisplay(config: SanctuaryDisplaySettings | undefined, bac
 // Resolve each monitor separately; a custom text screen must not change another
 // monitor's mirrored Program or any recording/stream/virtual camera.
 export function stateForDisplay(state: ProgramState, displayId: string): ProgramState {
+  if (state.blankScreens?.includes(displayId)) state = { ...state, isCutToBlack: true };
   const background = state.backgrounds?.displays?.[displayId] ?? state.backgrounds?.sanctuary;
   if (!state.sanctuary) return state;
   const mode = modeForDisplay(state.sanctuary.settings, state.backgrounds, displayId);

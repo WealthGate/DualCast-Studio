@@ -57,6 +57,7 @@
   }
   function showLogin() {
     sessionEpoch++;
+    $("screen-buttons").replaceChildren(); delete $("screen-buttons").dataset.key;
     $("confirm").close("cancel"); $("editor").close();
     upload?.abort();
     $("bg-file").value = "";
@@ -192,6 +193,21 @@
     $("freeze").textContent = state.isFrozen ? "Unfreeze Program" : "Freeze Program";
     $("freeze").setAttribute("aria-pressed", String(state.isFrozen));
     $("record").textContent = state.isRecording ? "Stop recording" : "Start recording";
+    $("quick-text").textContent = state.textMode === "hide" ? "Show text" : "Hide all text";
+    const screens = state.projectionScreens || [];
+    $("quick-blank").hidden = !screens.length;
+    $("quick-blank").textContent = screens.every(s => s.blank) ? "Restore screens" : "Blank screens";
+    $("screen-buttons").hidden = screens.length < 2;
+    const key = JSON.stringify(screens);
+    if ($("screen-buttons").dataset.key !== key) {
+      $("screen-buttons").dataset.key = key;
+      $("screen-buttons").replaceChildren(...screens.map(screen => {
+        const button = element("button", (screen.blank ? "Restore " : "Blank ") + screen.name);
+        button.dataset.control = "";
+        button.onclick = () => command({action:"blank-screen", id:screen.id, blank:!screen.blank});
+        return button;
+      }));
+    }
     $("hide-lower").textContent = state.lowerThirdHidden ? "Show lower third" : "Hide lower third";
     $("scripture-source").textContent = state.scriptureSource;
     document.querySelectorAll("[data-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === state.textMode)));
@@ -570,6 +586,8 @@
   for (const [id, direction] of [["previous-slide", -1], ["next-slide", 1]]) {
     $(id).onclick = () => { const next = navigation(direction); if (next) command(next); };
   }
+  $("quick-text").onclick = () => command({action:"text-mode", mode:state.textMode === "hide" ? "show" : "hide"});
+  $("quick-blank").onclick = () => command({action:"blank-screen", id:"*", blank:!state.projectionScreens.every(s => s.blank)});
   $("hide-lower").onclick = () => command({ action: "lower-third", enabled: state.lowerThirdHidden });
   $("clear-text").onclick = () => command({ action: "text-clear" });
   document.querySelectorAll("[data-mode]").forEach(button => button.onclick = () => command({ action: "text-mode", mode: button.dataset.mode }));

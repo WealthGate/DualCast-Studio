@@ -1,3 +1,4 @@
+import { asioFrames } from "./asioFrames";
 import { app, ipcMain, type WebContents } from "electron";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -44,7 +45,8 @@ export function registerAsio(studio: WebContents) {
     const session = { name, panel: () => { child.stdin.write("panel\n"); }, pending: 0, stop: () => { sessions.delete(token); child.kill(); } };
     sessions.set(token, session);
     let rate = 0, channels = 0, message = "";
-    let remainder = Buffer.alloc(0);
+    let remainder: Buffer = Buffer.alloc(0);
+    let pushFrames: ReturnType<typeof asioFrames> | undefined;
     const send = (packet: AsioPacket) => { if (!studio.isDestroyed()) studio.send("asio:packet", packet); };
     const fail = () => {
       if (!sessions.has(token)) return;
@@ -56,28 +58,24 @@ export function registerAsio(studio: WebContents) {
     child.stdin.on("error", () => {});
     child.stderr.on("data", data => { message = (message + data).slice(-512); });
     child.stdout.on("data", (chunk: Buffer) => {
-      let data = Buffer.concat([remainder, chunk]);
-      if (!rate && data.length >= 4) {
-        const length = data.readInt32LE(0);
-        if (length < 2 || length > 512000) { fail(); return; }
-        if (data.length < length + 12) { remainder = data; return; }
-        try { known.set(name, { name, ...JSON.parse(data.toString("utf8", 4, length + 4)) }); }
-        catch { fail(); return; }
-        data = data.subarray(length + 4);
-        rate = data.readInt32LE(0);
-        channels = data.readInt32LE(4);
-        if (rate < 8000 || rate > 192000 || channels < 1 || channels > 1024) { fail(); return; }
-        data = data.subarray(8);
-      }
-      const bytes = channels * 4 * Math.ceil(rate / 50);
-      while (bytes && data.length >= bytes) {
-        if (session.pending < 16) {
-          session.pending++;
-          send({ token, rate, channels, samples: new Float32Array(data.buffer.slice(data.byteOffset, data.byteOffset + bytes)) });
-        }
-        data = data.subarray(bytes);
-      }
-      remainder = Buffer.from(data);
+      if (pushFrames) { pushFrames(chunk); return; }
+      const data = remainder.length ? Buffer.concat([remainder, chunk]) : chunk;
+      if (data.length < 4) { remainder = data; return; }
+      const length = data.readInt32LE(0);
+      if (length < 2 || length > 512000) { fail(); return; }
+      if (data.length < length + 12) { remainder = data; return; }
+      try { known.set(name, { name, ...JSON.parse(data.toString("utf8", 4, length + 4)) }); }
+      catch { fail(); return; }
+      rate = data.readInt32LE(length + 4);
+      channels = data.readInt32LE(length + 8);
+      if (rate < 8000 || rate > 192000 || channels < 1 || channels > 1024) { fail(); return; }
+      remainder = Buffer.alloc(0);
+      pushFrames = asioFrames(channels * Math.ceil(rate / 50), samples => {
+        if (session.pending >= 16) return;
+        session.pending++;
+        send({ token, rate, channels, samples });
+      });
+      pushFrames(data.subarray(length + 12));
     });
   });
   const stop = (event: Electron.IpcMainEvent, token: string) => { if (event.sender === studio) sessions.get(token)?.stop(); };

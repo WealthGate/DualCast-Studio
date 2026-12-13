@@ -89,23 +89,33 @@ export const createProgramAudioBus = () => {
     meter: ReturnType<typeof createMeter>;
     meterChannels: 1 | 2;
   }>();
-  const removeRoute = (id: string) => {
+  const retiring = new Set<() => void>();
+  const removeRoute = (id: string, fade = false) => {
     const route = routes.get(id);
     if (!route) return;
-    route.meter.stop();
-    route.input.disconnect(route.effect?.input ?? route.insertInput, (route.channel ?? 1) - 1);
-    route.effect?.stop();
-    route.insertInput.disconnect();
-    sourceInserts.get(id)?.disconnect(route.gain);
-    route.gain.disconnect();
-    const input = inputs.get(route.stream)!;
-    input.users -= 1;
-    if (input.users === 0) {
-      input.source.disconnect();
-      input.splitter?.disconnect();
-      inputs.delete(route.stream);
-    }
     routes.delete(id);
+    route.meter.stop();
+    const insert = sourceInserts.get(id);
+    const finish = () => {
+      retiring.delete(finish);
+      route.input.disconnect(route.effect?.input ?? route.insertInput, (route.channel ?? 1) - 1);
+      route.effect?.stop();
+      route.insertInput.disconnect();
+      insert?.disconnect(route.gain);
+      route.gain.disconnect();
+      const input = inputs.get(route.stream)!;
+      if (--input.users === 0) {
+        input.source.disconnect();
+        input.splitter?.disconnect();
+        inputs.delete(route.stream);
+      }
+    };
+    if (!fade || insert) { finish(); return; }
+    const now = context.currentTime;
+    route.gain.gain.cancelAndHoldAtTime(now);
+    route.gain.gain.linearRampToValueAtTime(0, now + 0.008);
+    retiring.add(finish);
+    setTimeout(() => { if (retiring.has(finish)) finish(); }, 35);
   };
   const silence = context.createConstantSource();
   silence.offset.value = 0;
@@ -169,7 +179,7 @@ export const createProgramAudioBus = () => {
         active.add(entry.id);
         let route = routes.get(entry.id);
         if (route?.stream !== entry.stream || route.channel !== channel || Boolean(route.effect) !== Boolean(entry.preset)) {
-          removeRoute(entry.id);
+          removeRoute(entry.id, true);
           let input = inputs.get(entry.stream);
           if (!input) {
             try {
@@ -198,7 +208,9 @@ export const createProgramAudioBus = () => {
           const insertInput = context.createGain();
           const insert = sourceInserts.get(entry.id);
           const effect = entry.preset && createAudioInputEffect(context, entry.preset, entry.effectStrength);
-          gain.gain.value = targetGain;
+          // A newly selected channel may already be mid-wave.
+          gain.gain.value = 0;
+          gain.gain.linearRampToValueAtTime(targetGain, context.currentTime + 0.008);
           routeInput.connect(effect?.input ?? insertInput, (channel ?? 1) - 1);
           effect?.output.connect(insertInput);
           insertInput.connect(insert ?? gain);
@@ -214,7 +226,7 @@ export const createProgramAudioBus = () => {
         route.meterChannels = meterChannels;
         if (entry.preset) route.effect?.setPreset(entry.preset, entry.effectStrength);
       }
-      Array.from(routes.keys()).filter(id => !active.has(id)).forEach(removeRoute);
+      Array.from(routes.keys()).filter(id => !active.has(id)).forEach(id => removeRoute(id, true));
       resume();
     },
     readMeters: (): AudioMeterSnapshot => {
@@ -224,7 +236,8 @@ export const createProgramAudioBus = () => {
     },
     stop: () => {
       context.removeEventListener("statechange", resume);
-      Array.from(routes.keys()).forEach(removeRoute);
+      Array.from(routes.keys()).forEach(id => removeRoute(id));
+      retiring.forEach(finish => finish());
       masterMeter.stop();
       equalizer.stop();
       dynamics.stop();

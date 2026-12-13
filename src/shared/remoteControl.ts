@@ -16,6 +16,7 @@ export type RemoteDisplay = {
   vertical: "top" | "center" | "bottom";
 };
 export type RemoteCommand =
+  | { action: "blank-screen"; id: string; blank: boolean }
   | { action: "browse-display" }
   | { action: "save-song"; title: string; text: string }
   | { action: "slide-edit" | "slide-delete"; slideId: string; original: string; originalTitle: string; live: boolean; text: string; title: string }
@@ -64,6 +65,7 @@ export type RemoteControlState = {
   streamStatus: string;
   textMode: import("./displayText").DisplayTextMode;
   lowerThirdHidden: boolean;
+  projectionScreens?: {id:string; name:string; blank:boolean}[];
   hasLogo: boolean;
   masterGain: number;
   slides: LowerThirdSlide[];
@@ -85,6 +87,7 @@ export const isRemoteCommand = (value: unknown): value is RemoteCommand => {
     case "take": return choice(c.transition, ["cut", "fade", "crossfade"]);
     case "black": case "freeze": case "record": case "lower-third": return typeof c.enabled === "boolean";
     case "text-mode": return choice(c.mode, ["show", "text-only", "hide", "theme", "logo"]);
+    case "blank-screen": return string(c.id, 150) && typeof c.blank === "boolean";
     case "browse-display": return true;
     case "save-song": return string(c.title, 120) && string(c.text, 10000);
     case "slide-edit": case "slide-delete":

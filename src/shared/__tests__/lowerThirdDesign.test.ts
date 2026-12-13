@@ -37,6 +37,9 @@ describe("designer lower thirds", () => {
   it("uses explicit titles, Scripture references and song titles without rewriting content", () => {
     expect(lowerThirdTitle({ id: "x", text: "Body", title: "Title" })).toBe("Title");
     expect(lowerThirdTitle({ id: "x", text: "Lyrics", kind: "song", deckTitle: "Amazing Grace" })).toBe("Amazing Grace");
+    for (const title of ["", "Sermon"]) {
+      expect(lowerThirdTitle({ id: "x", text: "Verse", title, kind: "scripture", reference: "John 3:16" })).toBe("John 3:16");
+    }
     expect(lowerThirdTitle({ id: "x", text: "Verse", kind: "scripture", reference: "John 3:16" })).toBe("John 3:16");
     expect(lowerThirdTitle({ id: "x", text: "Lyrics", kind: "song", deckTitle: "Song", title: "" })).toBe("");
     expect(lowerThirdTitle({ id: "x", text: "Legacy card" })).toBe("");

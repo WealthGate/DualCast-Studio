@@ -30,6 +30,12 @@
     <div id="desk" hidden>
       <div class="station-row"><div><span class="eyebrow">CONTROL ROOM</span><h1 id="station">Main studio</h1></div><button id="lock" class="quiet">Lock</button></div>
       <div id="offline" class="offline" role="alert" hidden>Studio disconnected. Controls are locked until the connection returns. Commands are never queued.</div>
+      <div class="visibility-bar" role="group" aria-label="Live visibility">
+        <button id="hide-lower" data-control>Hide lower third</button>
+        <button id="quick-text" data-control>Hide all text</button>
+        <button id="quick-blank" data-control hidden>Blank screens</button>
+        <div id="screen-buttons" hidden></div>
+      </div>
       <div class="operator-layout"><div class="confidence">
       <section class="monitor card" aria-label="Program monitor">
         <div class="monitor-head"><span><i class="live-dot"></i> PROGRAM <b id="program-name">—</b></span><button id="monitor-toggle" class="quiet">Pause monitor</button></div>
@@ -88,7 +94,7 @@
         <select id="slide" hidden aria-label="Selected slide"></select><div id="slide-cards" class="slide-list" aria-label="Presentation slides"></div>
         <button id="selected-live" class="primary" data-control>Show selected slide live</button>
         <div class="two-grid"><button id="edit-slide" data-control>Edit selected</button><button id="delete-slide" class="danger" data-control>Delete selected</button></div>
-        <button id="hide-lower" data-control>Hide lower third</button>
+
       </section>
       <section id="tab-ticker" class="tab-panel" hidden>
         <h2>Scrolling announcements</h2>

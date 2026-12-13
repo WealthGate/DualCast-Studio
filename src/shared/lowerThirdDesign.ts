@@ -69,4 +69,6 @@ export const normalizeLowerThirdDesign = (value: unknown): LowerThirdDesign => {
     title: normalizeText(raw.title, base.title), content: normalizeText(raw.content, base.content), titleHeightPercent: number(raw.titleHeightPercent, base.titleHeightPercent, 20, 45),
     logoPosition: raw.logoPosition === "right" || raw.logoPosition === "left" ? raw.logoPosition : base.logoPosition, logoShape: raw.logoShape === "square" || raw.logoShape === "rounded" || raw.logoShape === "circle" ? raw.logoShape : base.logoShape, logoScale: number(raw.logoScale, base.logoScale, .5, 1.3) };
 };
-export const lowerThirdTitle = (slide: LowerThirdSlide) => slide.title ?? (slide.kind === "scripture" ? slide.reference ?? "Scripture" : slide.kind === "song" ? slide.deckTitle ?? "" : "");
+export const lowerThirdTitle = (slide: LowerThirdSlide) => slide.kind === "scripture" || slide.reference?.trim()
+  ? slide.reference?.trim() || slide.title?.trim() || slide.deckTitle?.trim() || "Scripture"
+  : slide.title ?? (slide.kind === "song" ? slide.deckTitle ?? "" : "");

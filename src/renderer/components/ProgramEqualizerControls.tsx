@@ -14,7 +14,7 @@ const ProgramEqualizerControls: React.FC = () => {
   const value = useAppStore(state => state.settings.audioEqualizer);
   const updateSettings = useAppStore(state => state.updateSettings);
   const eq = normalizeProgramEqualizer(value);
-  const update = (patch: Partial<ProgramEqualizerSettings>) => void updateSettings({ audioEqualizer: { ...eq, ...patch } });
+  const update = (patch: Partial<ProgramEqualizerSettings>) => void updateSettings({ audioEqualizer: { ...eq, ...patch } }, "mixer");
   return (
     <section className="program-equalizer" aria-label="Program audio equalizer">
       <div className="program-equalizer-heading">

@@ -169,6 +169,10 @@ if (!process.versions.electron) {
         await js(`document.querySelector('[data-tab=${tab}]').click()`); await wait(50);
         assert(await js(`document.documentElement.scrollWidth<=innerWidth`), `${tab} controls fit a 320px phone`);
       }
+      await js("document.getElementById('hide-lower').click()");
+      await until("document.getElementById('hide-lower').textContent==='Show lower third' && !document.getElementById('hide-lower').disabled", "persistent visibility control");
+      await js("document.getElementById('hide-lower').click()");
+      await until("document.getElementById('hide-lower').textContent==='Hide lower third'", "restore from any tab");
       await js(`document.querySelector('[data-tab=live]').click()`); phone.setContentSize(1024, 768); await wait(150);
       fs.writeFileSync(path.join(root, "tmp/mobile-tablet.png"), (await phone.webContents.capturePage()).toPNG());
       await js(`document.querySelector('[data-tab=text]').click();

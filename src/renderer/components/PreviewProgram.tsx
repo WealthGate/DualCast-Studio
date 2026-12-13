@@ -4,6 +4,8 @@ import { setProgramChannelMode } from "../utils/audioChannels";
 import { createProgramAudioBus, ProgramAudioSource } from "../utils/programAudioBus";
 import { attachAudioPluginBridge } from "../utils/audioPluginBridge";
 import { createVisibilityTransition, emptyLowerThirdCue, updateLowerThirdCue, LowerThirdCue } from "../utils/lowerThirdCue";
+import { usePcPlayback, stopPcPlayback } from "../utils/pcPlayback";
+import { lowerThirdTitle } from "../../shared/lowerThirdDesign";
 import { drawDesignerLowerThird } from "../utils/designerLowerThird";
 import { showsPresentationText } from "../../shared/displayText";
 import DisplayTextControls from "./DisplayTextControls";
@@ -181,6 +183,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   const [, refreshNotices] = useState(0);
   const [mediaRevision, setMediaRevision] = useState(0);
   const [lowerThirdAssetsRevision, setLowerThirdAssetsRevision] = useState(0);
+  const blankScreens = useAppStore(state => state.blankScreens);
   const [audioInputRevision, setAudioInputRevision] = useState(0);
   const [guides, setGuides] = useState<{ vertical: number[]; horizontal: number[] }>({ vertical: [], horizontal: [] });
   const transitionRef = useRef<{
@@ -335,7 +338,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     return () => { image.onload = null; };
   }, [settings.lowerThird.backgroundImageUrl]);
 
-  useEffect(() => configureAsio(settings.asioBufferMs ?? 100, settings.asioSampleRate ?? 0), [settings.asioBufferMs, settings.asioSampleRate]);
+  useEffect(() => configureAsio(settings.asioBufferMs ?? 100, settings.asioSampleRate ?? 0, settings.asioDriver), [settings.asioBufferMs, settings.asioSampleRate, settings.asioDriver]);
   const microphoneEnabled = settings.audioMode === "microphone" || settings.audioMode === "both";
   useEffect(() => {
     const pool = createAudioInputCapturePool(() => setAudioInputRevision(revision => revision + 1), navigator.mediaDevices,
@@ -349,8 +352,8 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
 
   useEffect(() => {
     audioInputPoolRef.current?.setInputs(microphoneEnabled ? [
-      { deviceId: settings.microphoneDeviceId, channel: settings.microphoneChannel ?? null },
-      ...(settings.audioInputLines ?? [])
+      { id: "primary", deviceId: settings.microphoneDeviceId, channel: settings.microphoneChannel ?? null },
+      ...(settings.audioInputLines ?? []).map(line => ({ ...line, id: audioInputMeterId(line.id) }))
     ] : []);
   }, [microphoneEnabled, settings.microphoneDeviceId, settings.microphoneChannel, settings.audioInputLines]);
 
@@ -654,6 +657,8 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     };
   }, [setProgramAudioStream]);
 
+  const playback = usePcPlayback(useShallow(({stream, online, gain}) => ({stream, online, gain})));
+  useEffect(() => () => stopPcPlayback(), []);
   const audioProgram = isFrozen || isCutToBlack ? requestedProgram : onAir ?? requestedProgram;
   const syncMonitorToDisplay = isProjecting && hasMirroredScreens && projectionVideoConnected &&
     isProgramAudioMonitoring && !isCutToBlack && !isFrozen;
@@ -713,28 +718,38 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
 
     if (includeMicrophone) {
       const pool = audioInputPoolRef.current;
-      const primary = pool?.streamFor(settings.microphoneDeviceId);
-      if (primary) audioSources.push({
+      const primary = pool?.lineFor("primary");
+      if (primary?.stream) audioSources.push({
         id: "microphone",
-        stream: primary,
-        channel: settings.microphoneChannel,
+        stream: primary.stream,
+        channel: primary.channel,
         gain: settings.microphoneMuted ? 0 : settings.microphoneGain ?? 1,
         preset: settings.microphoneMuted ? "clean" : settings.microphonePreset ?? "clean",
         effectStrength: settings.microphoneEffectStrength
       });
       for (const line of settings.audioInputLines ?? []) {
-        const stream = pool?.streamFor(line.deviceId);
-        if (stream) audioSources.push({
-          id: audioInputMeterId(line.id), stream, channel: line.channel,
+        const input = pool?.lineFor(audioInputMeterId(line.id));
+        if (input?.stream) audioSources.push({
+          id: audioInputMeterId(line.id), stream: input.stream, channel: input.channel,
           gain: line.muted ? 0 : line.gain, preset: line.muted ? "clean" : line.preset, effectStrength: line.effectStrength
         });
       }
     }
 
+    if (playback.stream && playback.online && settings.audioMode !== "none") {
+      // A display/window capture already carries the same desktop loopback.
+      const duplicates = new Set([...sceneAudioSources, ...persistentAudioSources]
+        .filter(source => source.type === "window" || source.type === "display").map(source => sourceMeterId(source.id)));
+      for (let i = audioSources.length - 1; i >= 0; i--) {
+        if (duplicates.has(audioSources[i].id)) audioSources.splice(i, 1);
+      }
+      audioSources.push({ id:"pc-playback", stream:playback.stream, gain:playback.gain });
+    }
     bus.setSources(audioSources);
   }, [
     mediaRevision,
     audioInputRevision,
+    playback,
     audioProgram,
     settings.audioMode,
     settings.microphoneGain,
@@ -1047,7 +1062,8 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       };
       let fontSize = config.fontSize;
       let lines = wordsToLines(fontSize);
-      const referenceLines = slide.reference ? 1 : 0;
+      const reference = slide.kind === "scripture" ? lowerThirdTitle(slide) : slide.reference;
+      const referenceLines = reference ? 1 : 0;
       while (config.maxLines === 0 && fontSize > 16 && (lines.length + referenceLines) * fontSize * 1.18 > areaHeight * 0.78) {
         fontSize -= 2;
         lines = wordsToLines(fontSize);
@@ -1056,8 +1072,10 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
         lines = lines.slice(0, config.maxLines);
         lines[lines.length - 1] = `${lines[lines.length - 1].replace(/[.…]+$/, "")}...`;
       }
+      // Even a fixed line count must leave space for the Scripture citation.
+      if (reference) fontSize = Math.min(fontSize, areaHeight / (lines.length * 1.18 + 1.25));
       const lineHeight = fontSize * 1.18;
-      const referenceHeight = slide.reference ? fontSize * 0.72 : 0;
+      const referenceHeight = reference ? fontSize * 0.85 : 0;
       const totalHeight = lines.length * lineHeight + referenceHeight;
       const startY = areaY + Math.max(fontSize * 0.22, (areaHeight - totalHeight) / 2);
       ctx.fillStyle = config.textColor;
@@ -1073,9 +1091,9 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
           ctx.fillRect(underlineX, startY + index * lineHeight + fontSize * 1.04, metrics.width, Math.max(2, fontSize / 24));
         }
       });
-      if (slide.reference) {
-        ctx.font = `600 ${Math.max(14, fontSize * 0.62)}px ${config.fontFamily}`;
-        ctx.fillText(slide.reference, textX, startY + lines.length * lineHeight + fontSize * 0.08, availableWidth);
+      if (reference) {
+        ctx.font = `600 ${fontSize * 0.68}px ${config.fontFamily}`;
+        ctx.fillText(reference, textX, startY + lines.length * lineHeight + fontSize * 0.08, availableWidth);
       }
       ctx.restore();
     };
@@ -1701,6 +1719,9 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
         <div className="pane program-pane">
           <div className="pane-header program-header">
             <h2>Program</h2>
+            {blankScreens.length > 0 && <button className="btn" onClick={() => useAppStore.setState({blankScreens:[]})}>
+              Restore blank screens ({blankScreens.length})
+            </button>}
             <span className={isCutToBlack ? "tag alert" : "tag"}>{isCutToBlack ? "BLACK" : "LIVE"}</span>
           </div>
           <ProgramDisplayArea containerRef={programContainerRef}>

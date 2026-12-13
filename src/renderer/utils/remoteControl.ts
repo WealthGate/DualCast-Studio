@@ -13,6 +13,10 @@ export const getRemoteControlState = (streamStatus: string): RemoteControlState 
   const lower = s.settings.lowerThird;
   return {
     stationName: s.settings.operatorStationName,
+    projectionScreens: s.isProjecting ? s.projectionTargetIds.map((id, index) => ({
+      id, name: s.displays.find(d => d.sourceType === "screen" && d.displayId === id)?.name || "Screen " + (index + 1),
+      blank: s.blankScreens.includes(id)
+    })) : [],
     scenes: s.scenes.map(scene => ({ id: scene.id, name: scene.name, enabled: scene.enabled !== false,
       cameras: scene.sourceIds.flatMap(id => s.sources[id]?.type === "camera" && s.sources[id].enabled ? [s.sources[id].name] : []) })),
     previewSceneId: s.previewSceneId, programSceneId: s.presentedProgram ? s.presentedProgram.scene?.id ?? null : s.programSceneId,
@@ -131,6 +135,15 @@ export const executeRemoteCommand = async (command: RemoteCommand, recorder: Rec
     case "take":
       if (!s.scenes.some(scene => scene.id === s.previewSceneId && scene.enabled !== false)) throw new Error("Choose an enabled Preview scene first.");
       s.applyTransition(command.transition); return "Preview sent to Program.";
+    case "blank-screen": {
+      if (!s.isProjecting || !s.projectionTargetIds.length || (command.id !== "*" && !s.projectionTargetIds.includes(command.id)))
+        throw Error("That projection is no longer open.");
+      const targets = command.id === "*" ? s.projectionTargetIds : [command.id];
+      const blank = new Set(s.blankScreens);
+      for (const id of targets) command.blank ? blank.add(id) : blank.delete(id);
+      useAppStore.setState({ blankScreens: [...blank] });
+      return command.blank ? "Projection blanked. Program continues." : "Projection restored.";
+    }
     case "black": command.enabled ? s.cutToBlack() : s.clearCutToBlack(); return command.enabled ? "Program is black." : "Program restored.";
     case "freeze": if (s.isFrozen !== command.enabled) s.toggleFreeze(); return command.enabled ? "Program frozen." : "Program unfrozen.";
     case "lower-third": if (s.isLowerThirdHidden === command.enabled) s.toggleLowerThirdHidden(); return command.enabled ? "Lower third shown." : "Lower third hidden.";

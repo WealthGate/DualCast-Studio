@@ -61,6 +61,28 @@ describe("persistent microphone capture", () => {
     expect(onStream).not.toHaveBeenCalled();
   });
 
+  it("keeps the old line on air until its replacement is ready and releases it after the fade", async () => {
+    vi.useFakeTimers();
+    const a = audioStream(), b = audioStream();
+    let ready!: (stream: MediaStream) => void;
+    const getUserMedia = vi.fn().mockResolvedValueOnce(a.stream)
+      .mockImplementationOnce(() => new Promise<MediaStream>(resolve => { ready = resolve; }));
+    const pool = createAudioInputCapturePool(vi.fn(), microphoneDevices(getUserMedia));
+    pool.setInputs([{id:"lead",deviceId:"A",channel:2}]);
+    await vi.advanceTimersByTimeAsync(0);
+    pool.setInputs([{id:"lead",deviceId:"B",channel:1}]);
+    await vi.advanceTimersByTimeAsync(350);
+    expect(pool.lineFor("lead")).toMatchObject({stream:a.stream,channel:2});
+    expect(a.track.stop).not.toHaveBeenCalled();
+    ready(b.stream);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pool.lineFor("lead")).toMatchObject({stream:b.stream,channel:1});
+    await vi.advanceTimersByTimeAsync(110);
+    expect(a.track.stop).toHaveBeenCalledOnce();
+    pool.stop();
+    expect(b.track.stop).toHaveBeenCalledOnce();
+  });
+
   it("shares one stream across lines and preserves working devices when a channel is unavailable", async () => {
     vi.useFakeTimers();
     const mixer = audioStream(), secondDevice = audioStream(1), fallback = audioStream();

@@ -374,6 +374,24 @@ describe("settings persistence ordering", () => {
     reject(Error("Disk full")); await failed;
     expect(useAppStore.getState().settings.masterAudioGain).toBe(gain);
   });
+  it("applies rapid mixer edits immediately and persists a single patch before the next studio save", async () => {
+    const original = useAppStore.getState().settings;
+    const save = vi.fn(async (patch: SettingsUpdate) => structuredClone({ ...useAppStore.getState().settings, ...patch }));
+    vi.stubGlobal("window", { dualcast: { updateSettings: save } });
+    const update = useAppStore.getState().updateSettings;
+    const changes = Array.from({length:100}, (_, i) => update({ masterAudioGain: i / 100 }, "mixer"));
+    changes.push(update({ microphoneGain: 0.5 }, "mixer"));
+    expect(useAppStore.getState().settings.masterAudioGain).toBe(0.99);
+    expect(save).not.toHaveBeenCalled();
+    await Promise.all(changes);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith({ masterAudioGain:0.99, microphoneGain:0.5 });
+    expect(useAppStore.getState().settings.lowerThird).toBe(original.lowerThird);
+    const pending = update({ microphoneGain:0.7 }, "mixer");
+    await update({ microphoneGain:0.8 });
+    await pending;
+    expect(save.mock.calls.slice(1)).toEqual([[{microphoneGain:0.7}], [{microphoneGain:0.8}]]);
+  });
   it("does not let an old save restore an older cue or fader value", async () => {
     const original = useAppStore.getState().settings;
     const replies: ((settings: Settings) => void)[] = [];

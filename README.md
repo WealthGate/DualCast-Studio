@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.74**.
+The current release is **v0.6.75**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -19,6 +19,21 @@ The current release is **v0.6.74**.
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
+
+### What's new in v0.6.75
+
+Mixer changes take effect immediately while rapid settings saves are grouped. New audio routes fade in briefly. ASIO capture now buffers incoming samples without recopying partial packets. Changing physical drivers or sample rates can still interrupt capture. Set these before going live.
+
+Classic and Designer lower thirds prioritize Scripture references whenever presentation text is visible. Phone and PC controllers keep **Hide lower third** and **Hide all text** within reach on every tab. With projection running, **Blank screens** hides the projected picture without blacking out the stream. Choose a single screen when several are connected. Restore from the same bar or the desktop Program header.
+
+During input changes, the previous microphone can remain audible for up to 2.5 seconds while the new device starts. Mute the channel first if privacy matters. Unresponsive ASIO capture is restarted independently of Program.
+
+**PC playback for the house and stream**
+
+1. Play media through the PC's default audio output. Silence notifications and turn off Program monitoring. Open **Audio Mixer → PC audio → Start PC audio**. System audio capture requires OS support and permission.
+2. Choose **Send to Program** for the stream and recording. Adjust Program level. The master mute still applies. This channel takes the place of duplicate screen and window audio while enabled.
+3. For an additional in-house feed, select a separate speaker, USB interface or HDMI output and adjust House level. The original PC output continues playing. Devices must be exposed as separate system outputs. The default output is excluded to prevent feedback.
+4. Select **Stop PC audio** when finished. Capture starts off each session. Any independently enabled screen or window audio resumes its ordinary routing when the Program send is off.
 
 ### What's new in v0.6.74
 

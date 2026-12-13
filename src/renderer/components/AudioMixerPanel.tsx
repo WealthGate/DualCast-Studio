@@ -9,9 +9,54 @@ import { useAppStore } from "../store/useAppStore";
 import ProgramEqualizerControls from "./ProgramEqualizerControls";
 import AudioPluginsPanel from "./AudioPluginsPanel";
 import { asioInput, parseAsioInput, type AsioDevice } from "../../shared/asio";
+import { usePcPlayback, startPcPlayback, stopPcPlayback, routeHouse, setHouseGain, houseOutputs } from "../utils/pcPlayback";
 import Meter from "./AudioMeter";
 import StreamAudioCheck from "./StreamAudioCheck";
 import StudioSlider from "./StudioSlider";
+
+const PcPlayback = () => {
+  const pc = usePcPlayback();
+  const monitoring = useAppStore(s => s.isProgramAudioMonitoring);
+  const muted = useAppStore(s => s.settings.audioMode === "none");
+  const [outputs, setOutputs] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    if (!pc.stream) return;
+    let active = true;
+    const refresh = () => void houseOutputs().then(list => { if (active) setOutputs(list); }).catch(() => setOutputs([]));
+    refresh();
+    navigator.mediaDevices.addEventListener("devicechange", refresh);
+    return () => { active = false; navigator.mediaDevices.removeEventListener("devicechange", refresh); };
+  }, [pc.stream]);
+  return <MixerMenu title={pc.stream ? "PC audio • On" : "PC audio"} label="PC playback audio">
+    <p>Capture all sound on the default PC output, including notifications. Turn off Program monitoring first to prevent feedback.</p>
+    <button disabled={monitoring && !pc.stream && !pc.starting} onClick={() => pc.stream || pc.starting ? stopPcPlayback() : void startPcPlayback()}>
+      {pc.starting ? "Cancel capture" : pc.stream ? "Stop PC audio" : "Start PC audio"}
+    </button>
+    {pc.error && <p role="alert">{pc.error}</p>}
+    {pc.stream && <>
+      <label>Online audience · Program &amp; recording
+        <select value={pc.online ? "on" : "off"} onChange={e => usePcPlayback.setState({online:e.target.value === "on"})}>
+          <option value="off">Off</option><option value="on">Send to Program</option>
+        </select>
+      </label>
+      <small>{muted ? "Program is muted." : "When on, replaces duplicate screen and window sound."}</small>
+      <label>Program level · {Math.round(pc.gain*100)}%
+        <input type="range" min="0" max="2" step="0.01" value={pc.gain} onChange={e => usePcPlayback.setState({gain:Number(e.target.value)})}/>
+      </label>
+      <Meter id="pc-playback" label="PC audio" horizontal />
+      <label>In-house audience · extra output
+        <select value={pc.house} onChange={e => void routeHouse(e.target.value)}>
+          <option value="">No extra output</option>
+          {outputs.map((d,i) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Speaker " + (i+1)}</option>)}
+        </select>
+      </label>
+      <small>The original PC output still plays. Only separate outputs are listed to prevent echo.</small>
+      <label>House level · {Math.round(pc.houseGain*100)}%
+        <input type="range" disabled={!pc.house} min="0" max="1" step="0.01" value={pc.houseGain} onChange={e => setHouseGain(Number(e.target.value))}/>
+      </label>
+    </>}
+  </MixerMenu>;
+};
 
 const supportsAudio = (source: Source) =>
   source.type === "display" ||
@@ -210,6 +255,7 @@ const AudioMixerPanel: React.FC = () => {
     return live ? { ...source, volume: live.volume, audioEnabled: live.audioEnabled, audioScope: live.audioScope,
       audioPreset: live.audioPreset, audioEffectStrength: live.audioEffectStrength } : source;
   });
+  const pcActive = usePcPlayback(s => !!s.stream || s.starting);
   const microphoneEnabled = settings.audioMode === "microphone" || settings.audioMode === "both";
   const lines = settings.audioInputLines ?? [];
   const vstTargets = [
@@ -256,7 +302,7 @@ const AudioMixerPanel: React.FC = () => {
 
   const saveSettings: typeof updateSettings = async patch => {
     setSettingsError("");
-    try { await updateSettings(patch); }
+    try { await updateSettings(patch, "mixer"); }
     catch { setSettingsError("Could not save the mixer change. Try again."); }
   };
   const activeDriver = settings.asioDriver;
@@ -351,7 +397,7 @@ const AudioMixerPanel: React.FC = () => {
               </select>
             </label>
             <label>Local monitoring
-              <select value={isProgramAudioMonitoring ? "on" : "off"} onChange={event => setProgramAudioMonitoring(event.target.value === "on")}>
+              <select disabled={pcActive} title={pcActive ? "Stop PC audio before monitoring Program" : undefined} value={isProgramAudioMonitoring ? "on" : "off"} onChange={event => setProgramAudioMonitoring(event.target.value === "on")}>
                 <option value="off">Off</option><option value="on">Listen to Program</option>
               </select>
             </label>
@@ -364,6 +410,7 @@ const AudioMixerPanel: React.FC = () => {
             <StreamAudioCheck />
           </div>
         </MixerMenu>
+        <PcPlayback />
         <MixerMenu title="VST" label="VST effects" buttonRef={vstButton}>
           <AudioPluginsPanel
             target={vstTargets.some(item => item.id === vstTarget) ? vstTarget : "master"} targets={vstTargets} onTargetChange={setVstTarget} />

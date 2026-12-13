@@ -105,6 +105,34 @@ const defaultSettings: Settings = {
   studioState: defaultStudioState
 };
 
+// Mixer controls update the live graph immediately. Persist a burst as one
+// ordered patch so dragging a fader doesn't synchronously rewrite the studio
+// project on the Electron main thread for every pointer event.
+let mixerBatch: { patch: SettingsUpdate; result: Promise<Settings>; flush: () => void } | undefined;
+function saveSettingsPatch(patch: SettingsUpdate, mixer: boolean) {
+  if (!mixer) {
+    mixerBatch?.flush();
+    return window.dualcast.updateSettings(patch);
+  }
+  if (!mixerBatch) {
+    const pending: SettingsUpdate = {};
+    let flush!: () => void;
+    const result = new Promise<Settings>((resolve, reject) => {
+      const timer = setTimeout(() => flush(), 120);
+      flush = () => {
+        clearTimeout(timer);
+        mixerBatch = undefined;
+        try { resolve(window.dualcast.updateSettings(pending)); }
+        catch (error) { reject(error); }
+      };
+    });
+    mixerBatch = { patch: pending, result, flush };
+  }
+  Object.assign(mixerBatch.patch, patch);
+  return mixerBatch.result;
+}
+if (typeof window !== "undefined") window.addEventListener?.("pagehide", () => mixerBatch?.flush());
+
 let settingsWriteRevision = 0;
 const settingsKeyRevisions = new Map<keyof Settings, number>();
 const pendingSettingsWrites = new Map<number, { previous: Settings; previousRevisions: Map<keyof Settings, number | undefined> }>();
@@ -167,6 +195,7 @@ type AppState = {
   isProjecting: boolean;
   isLowerThirdProjecting: boolean;
   projectionTargetIds: string[];
+  blankScreens: string[];
   isLowerThirdHidden: boolean;
   toggleLowerThirdHidden: () => void;
   displayTextMode: import("../../shared/displayText").DisplayTextMode;
@@ -239,7 +268,7 @@ type AppState = {
   setRecordingResult: (result: SaveRecordingResult | null) => void;
   setRecordingError: (message: string | null) => void;
   setSettings: (settings: Settings) => void;
-  updateSettings: (update: SettingsUpdate) => Promise<void>;
+  updateSettings: (update: SettingsUpdate, origin?: "mixer") => Promise<void>;
 };
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -262,6 +291,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   isProjecting: false,
   isLowerThirdProjecting: false,
   projectionTargetIds: [],
+  blankScreens: [],
   isLowerThirdHidden: false,
   toggleLowerThirdHidden: () => set((state) => ({ isLowerThirdHidden: !state.isLowerThirdHidden })),
   displayTextMode: "show",
@@ -752,9 +782,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   setProgramAudioMonitorGain: (gain) => set({
     programAudioMonitorGain: Math.min(1, Math.max(0, Number.isFinite(gain) ? gain : 0.8))
   }),
-  setIsProjecting: (isProjecting) => set({ isProjecting }),
+  setIsProjecting: (isProjecting) => set({ isProjecting, ...(!isProjecting && { blankScreens: [] }) }),
   setIsLowerThirdProjecting: (isLowerThirdProjecting) => set({ isLowerThirdProjecting }),
-  setProjectionTargetIds: (projectionTargetIds) => set({ projectionTargetIds }),
+  setProjectionTargetIds: (projectionTargetIds) => set(state => ({ projectionTargetIds, blankScreens: state.blankScreens.filter(id => projectionTargetIds.includes(id)) })),
   cutToBlack: () => set({ isCutToBlack: true }),
   clearCutToBlack: () => set({ isCutToBlack: false }),
   toggleFreeze: () => set((state) => ({ isFrozen: !state.isFrozen })),
@@ -766,7 +796,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setRecordingResult: (result) => set({ recordingResult: result }),
   setRecordingError: (message) => set({ recordingError: message }),
   setSettings: (settings) => set({ settings }),
-  updateSettings: async (update) => {
+  updateSettings: async (update, origin) => {
     const revision = ++settingsWriteRevision;
     const previous = { ...get().settings };
     const keys = Object.keys(update) as (keyof Settings)[];
@@ -775,8 +805,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     for (const key of keys) settingsKeyRevisions.set(key, revision);
     set((state) => ({ settings: { ...state.settings, ...update } }));
     try {
-      const updated = await window.dualcast.updateSettings(update);
-      if (revision === settingsWriteRevision) set({ settings: updated });
+      const updated = await saveSettingsPatch(update, origin === "mixer");
+      if (origin === "mixer") {
+        // IPC clones the full project. Keep unrelated references stable and
+        // only reconcile values actually normalized by the desktop.
+        const corrections: SettingsUpdate = {};
+        const current = get().settings;
+        for (const key of keys) {
+          if (settingsKeyRevisions.get(key) !== revision || current[key] !== update[key]) continue;
+          if (current[key] !== updated[key] && JSON.stringify(current[key]) !== JSON.stringify(updated[key]))
+            Object.assign(corrections, { [key]: updated[key] });
+        }
+        if (Object.keys(corrections).length) set({ settings: { ...current, ...corrections } });
+      } else if (revision === settingsWriteRevision) set({ settings: updated });
     } catch (error) {
       // Later pending edits must not roll back to another failed optimistic value.
       for (const [newerRevision, pending] of pendingSettingsWrites) if (newerRevision > revision) {

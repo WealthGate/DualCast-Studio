@@ -480,6 +480,7 @@ export type ProgramState = {
   frameRate?: number;
   sanctuary?: SanctuaryDisplayState;
   programSceneId: string | null;
+  blankScreens?: string[];
   isCutToBlack: boolean;
   isFrozen: boolean;
   qualityPreset: QualityPreset;

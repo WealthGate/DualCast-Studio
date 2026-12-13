@@ -5,11 +5,12 @@ import processorUrl from "./asioProcessor.js?url";
 
 let bufferMs = 100;
 let requestedRate = 0;
-export function configureAsio(buffer: number, rate: number) {
+export const asioWarmupMs = () => bufferMs + 20;
+export function configureAsio(buffer: number, rate: number, selected?: string | null) {
   bufferMs = buffer;
   const restart = requestedRate !== rate;
   requestedRate = rate;
-  drivers.forEach(driver => driver.configure(restart));
+  drivers.forEach((driver, name) => { if (selected === undefined || selected === name) driver.configure(restart); });
 }
 
 type Sink = { node?: AudioWorkletNode; channel: number; output: MediaStreamAudioDestinationNode; report: (stream: MediaStream | null, issue?: string) => void; ready: boolean };
@@ -23,6 +24,8 @@ function openDriver(name: string, api: AsioApi) {
   let loaded = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let failure = "";
+  let lastPacket = 0;
+  let watchdog: ReturnType<typeof setInterval> | undefined;
   const fail = (message: string) => {
     failure = message;
     sinks.forEach(sink => sink.report(null, message));
@@ -35,6 +38,7 @@ function openDriver(name: string, api: AsioApi) {
       retry = setTimeout(restart, 2000);
       return;
     }
+    lastPacket = performance.now();
     const { samples, channels, rate } = packet;
     const frames = samples.length / channels;
     if (!loaded) return;
@@ -59,7 +63,21 @@ function openDriver(name: string, api: AsioApi) {
   let unsubscribe = api.subscribe(token, onPacket);
   const start = () => {
     failure = "";
-    void api.start(name, token, requestedRate).catch(e => fail(String(e)));
+    lastPacket = performance.now();
+    clearInterval(watchdog);
+    watchdog = setInterval(() => {
+      if (!stopped && !failure && performance.now() - lastPacket >= 5000) {
+        fail("ASIO stopped sending audio. Reconnecting this interface…");
+        restart();
+      }
+    }, 1000);
+    const starting = token;
+    void api.start(name, token, requestedRate).catch(e => {
+      if (stopped || starting !== token) return;
+      fail(String(e));
+      clearTimeout(retry);
+      retry = setTimeout(restart, 3000);
+    });
   };
   const discardNode = (sink: Sink) => {
     sink.node?.port.postMessage("stop");
@@ -99,6 +117,7 @@ function openDriver(name: string, api: AsioApi) {
         output.stream.getTracks().forEach(track => track.stop());
         if (sinks.size) return;
         stopped = true;
+        clearInterval(watchdog);
         clearTimeout(retry);
         unsubscribe();
         api.stop(token);

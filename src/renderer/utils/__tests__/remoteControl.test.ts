@@ -22,6 +22,14 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); useAppStore.setState(initial); });
 describe("mobile production controls", () => {
+  it("blanks selected screens without cutting Program or affecting audio", async () => {
+    useAppStore.setState({isProjecting:true,projectionTargetIds:["left","right"],isCutToBlack:false});
+    await executeRemoteCommand({action:"blank-screen",id:"left",blank:true}, recorder);
+    expect(getRemoteControlState("live").projectionScreens?.map(s => s.blank)).toEqual([true,false]);
+    expect(useAppStore.getState().isCutToBlack).toBe(false);
+    await executeRemoteCommand({action:"blank-screen",id:"*",blank:false}, recorder);
+    expect(useAppStore.getState().blankScreens).toEqual([]);
+  });
   it("rejects stale edits and sanitizes typed Scripture before and after editing", async () => {
     await executeRemoteCommand({ action: "text-stage", kind: "scripture", title: "Psalm 23:1", text: "<p>The Lord</p>", lines: 3 }, recorder);
     const snapshot = getRemoteControlState("idle");

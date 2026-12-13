@@ -97,3 +97,11 @@ dialog {max-height:85dvh; overflow:auto; overflow-wrap:anywhere}
   #tabs button span {display:none}
   #desk {padding-bottom:130px}
 }
+
+.visibility-bar {position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:5px;background:#0b111b;padding:6px 0;margin-bottom:8px}
+.visibility-bar button {flex:1 1 0;min-width:0;min-height:44px;padding:6px 4px;font-size:clamp(12px,2vw,14px);line-height:1.2;background:#21354a;border-color:#49647e}
+#screen-buttons {display:flex;flex-basis:100%;min-width:0;gap:5px;overflow:auto}
+#screen-buttons button {flex:1 0 128px;overflow-wrap:anywhere}
+#quick-blank {background:#39232c;border-color:#885465}
+#cue-panel {scroll-margin-top:130px}
+@media(min-width:1050px) {.confidence {top:128px}}
