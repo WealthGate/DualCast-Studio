@@ -47,7 +47,7 @@ export function registerVelora(view: WebContents) {
         for (const line of lines) {
           const [rate, data] = line.split(" ");
           if (
-            ![44100, 48000, 88200, 96000].includes(+rate) ||
+            ![44100, 48000, 88200, 96000, 192000].includes(+rate) ||
             !data ||
             data.length % 8 ||
             data.length > 64000 ||
