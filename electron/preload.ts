@@ -313,3 +313,10 @@ const api = {
 };
 
 contextBridge.exposeInMainWorld("dualcast", api);
+
+contextBridge.exposeInMainWorld("veloraB1", (callback:(rate:number,data?:Uint8Array)=>void)=>{
+ const listener=(_:Electron.IpcRendererEvent,rate:number,data?:Uint8Array)=>callback(rate,data);
+ ipcRenderer.on("velora:audio",listener);
+ ipcRenderer.send("velora:toggle",true);
+ return ()=>{ipcRenderer.off("velora:audio",listener);ipcRenderer.send("velora:toggle",false)};
+});

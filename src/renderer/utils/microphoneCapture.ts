@@ -1,3 +1,4 @@
+import { captureVelora } from "./velora";
 import { parseAsioInput } from "../../shared/asio";
 import { asioWarmupMs, captureAsioInput } from "./asioCapture";
 import { unprocessedAudioConstraints } from "../../shared/programAudio";
@@ -179,7 +180,7 @@ export const createAudioInputCapturePool = (onChange: () => void, devices?: Micr
           else publish();
         });
         const asio = parseAsioInput(key);
-        const capture = asio ? captureAsioInput(asio.name, asio.channel, onStream)
+        const capture = key === "velora:b1" ? captureVelora(onStream) : asio ? captureAsioInput(asio.name, asio.channel, onStream)
           : createMicrophoneCapture({ deviceId: key === "default" ? null : key, channelCount, devices, onStream });
         captures.set(key, { capture, stream: null });
       });

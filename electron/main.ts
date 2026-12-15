@@ -1,3 +1,4 @@
+import { registerVelora } from "./services/velora";
 import { sendToWindow } from "./services/safeSend";
 import { getSettings } from "./services/settingsService";
 import { registerAsio } from "./services/asio";
@@ -67,6 +68,7 @@ const createMainWindow = () => {
   });
 
   const devServerUrl = isDev ? process.env.VITE_DEV_SERVER_URL : null;
+  registerVelora(mainWindow.webContents);
   registerAsio(mainWindow.webContents);
   registerRemoteControlIpc(mainWindow.webContents);
   if (devServerUrl) {
