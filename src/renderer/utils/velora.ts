@@ -12,12 +12,22 @@ export function captureVelora(
     out = context.createMediaStreamDestination();
   let next = 0,
     live = false;
+  const queued = new Set<AudioBufferSourceNode>();
+  function flush() {
+    for (const node of queued) {
+      node.disconnect();
+      node.stop();
+    }
+    queued.clear();
+    next = 0;
+  }
   const waiting = () =>
     onStream(null, "Start Velora audio and enable OpenChurch B1 in Routing.");
   waiting();
   void context.resume().catch(waiting);
   const detach = window.veloraB1?.((rate, bytes) => {
     if (!rate || !bytes) {
+      flush();
       if (live) waiting();
       live = false;
       return;
@@ -39,6 +49,8 @@ export function captureVelora(
     node.buffer = audio;
     node.connect(out);
     if (next < now + 0.005) next = now + 0.075;
+    queued.add(node);
+    node.onended = () => { queued.delete(node); };
     node.start(next);
     next += audio.duration;
     if (!live) {
@@ -50,6 +62,7 @@ export function captureVelora(
     requestChannels: (_count: number) => {},
     stop() {
       detach?.();
+      flush();
       out.stream.getTracks().forEach((t) => t.stop());
       void context.close();
     },

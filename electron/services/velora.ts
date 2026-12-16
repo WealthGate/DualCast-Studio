@@ -44,10 +44,12 @@ export function registerVelora(view: WebContents) {
         if (pending.length > 196608) return peer.destroy();
         const lines = pending.split("\n");
         pending = lines.pop() || "";
+        if (pending.length > 64007) return peer.destroy();
         for (const line of lines) {
-          const [rate, data] = line.split(" ");
+          const [rate, data, extra] = line.split(" ");
           if (
-            ![44100, 48000, 88200, 96000, 192000].includes(+rate) ||
+            extra !== undefined ||
+            !["44100", "48000", "88200", "96000", "192000"].includes(rate) ||
             !data ||
             data.length % 8 ||
             data.length > 64000 ||
