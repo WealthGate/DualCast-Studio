@@ -194,6 +194,7 @@ const InputLineControls: React.FC<{
               {devices.filter(device => !device.asio || device.deviceId === selected).map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
             </select>
           </label>}
+          {!sharedDriver && selected === "velora:b1" && <small role="note">In Velora, start audio and choose Routing → Sharing → Share B1 with OpenChurch. Use stereo and mute duplicate microphone or desktop sources.</small>}
           <label>
             Channel
             {asio ? <select aria-label={`${line.name} channel`} value={asio.channel}
