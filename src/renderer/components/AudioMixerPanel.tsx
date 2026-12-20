@@ -194,7 +194,7 @@ const InputLineControls: React.FC<{
               {devices.filter(device => !device.asio || device.deviceId === selected).map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
             </select>
           </label>}
-          {!sharedDriver && /^velora:b[123]$/.test(selected || "") && <small role="note">In Velora, start audio and choose Routing → Sharing → Share B{selected?.slice(-1)}. Use stereo and mute duplicate microphone or desktop sources.</small>}
+          {!sharedDriver && /^velora:b[123]$/.test(selected || "") && <small role="note">In Velora, start audio and choose Mixer → Sharing → Share B{selected?.slice(-1)}. In Velora 0.7, use Routing → Sharing. Use stereo and mute duplicate microphone or desktop sources.</small>}
           <label>
             Channel
             {asio ? <select aria-label={`${line.name} channel`} value={asio.channel}

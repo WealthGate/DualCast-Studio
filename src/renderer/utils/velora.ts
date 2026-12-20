@@ -24,7 +24,7 @@ export function captureVelora(
     next = 0;
   }
   const waiting = () =>
-    onStream(null, "Start Velora audio and choose Routing → Sharing → Share B" + bus + " in Velora.");
+    onStream(null, "Start Velora audio and choose Mixer → Sharing → Share B" + bus + " in Velora.");
   waiting();
   void context.resume().catch(waiting);
   const detach = window.veloraB1?.((rate, bytes) => {
