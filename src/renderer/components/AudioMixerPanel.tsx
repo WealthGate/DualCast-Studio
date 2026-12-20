@@ -194,7 +194,7 @@ const InputLineControls: React.FC<{
               {devices.filter(device => !device.asio || device.deviceId === selected).map(device => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
             </select>
           </label>}
-          {!sharedDriver && selected === "velora:b1" && <small role="note">In Velora, start audio and choose Routing → Sharing → Share B1 with OpenChurch. Use stereo and mute duplicate microphone or desktop sources.</small>}
+          {!sharedDriver && /^velora:b[123]$/.test(selected || "") && <small role="note">In Velora, start audio and choose Routing → Sharing → Share B{selected?.slice(-1)}. Use stereo and mute duplicate microphone or desktop sources.</small>}
           <label>
             Channel
             {asio ? <select aria-label={`${line.name} channel`} value={asio.channel}
@@ -513,7 +513,7 @@ const AudioMixerPanel: React.FC = () => {
             onChange={masterAudioGain => { void saveSettings({ masterAudioGain }); }} />
         </div></MixerStrip>
         <section className="mixer-inputs" aria-label="Audio input lines">
-          <InputLineControls meterId="microphone" sharedDriver={activeDriver} devices={[...microphones, { deviceId:"velora:b1",label:"Velora Audio Studio · B1" }, ...asioDevices]} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
+          <InputLineControls meterId="microphone" sharedDriver={activeDriver} devices={[...microphones, ...[1,2,3].map(n=>({deviceId:"velora:b"+n,label:"Velora Audio Studio · B"+n})), ...asioDevices]} enabled={microphoneEnabled} vertical={vertical} onVst={() => openVst("microphone")}
             line={{ id: "microphone", name: "Primary microphone", deviceId: settings.microphoneDeviceId === "default" ? null : settings.microphoneDeviceId,
               channel: settings.microphoneChannel ?? null, gain: settings.microphoneGain,
               muted: settings.microphoneMuted ?? false, preset: settings.microphonePreset ?? "clean", effectStrength: settings.microphoneEffectStrength }}
@@ -538,7 +538,7 @@ const AudioMixerPanel: React.FC = () => {
             </article>
           </MixerStrip>}
           {lines.map(line => <InputLineControls key={line.id} line={line} meterId={audioInputMeterId(line.id)}
-            enabled={microphoneEnabled} sharedDriver={activeDriver} devices={[...microphones, { deviceId:"velora:b1",label:"Velora Audio Studio · B1" }, ...asioDevices]} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
+            enabled={microphoneEnabled} sharedDriver={activeDriver} devices={[...microphones, ...[1,2,3].map(n=>({deviceId:"velora:b"+n,label:"Velora Audio Studio · B"+n})), ...asioDevices]} vertical={vertical} onVst={() => openVst(audioInputMeterId(line.id))} openSettings={newLineId === line.id || undefined}
             onChange={patch => editLine(line.id, patch)} onRemove={() => {
               const current = useAppStore.getState().settings.audioInputLines ?? [];
               void saveSettings({ audioInputLines: current.filter(input => input.id !== line.id) });

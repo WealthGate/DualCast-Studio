@@ -2,11 +2,13 @@ declare global {
   interface Window {
     veloraB1?: (
       callback: (rate: number, data?: Uint8Array) => void,
+      bus?: number,
     ) => () => void;
   }
 }
 export function captureVelora(
   onStream: (stream: MediaStream | null, issue?: string) => void,
+  bus = 1,
 ) {
   const context = new AudioContext(),
     out = context.createMediaStreamDestination();
@@ -22,7 +24,7 @@ export function captureVelora(
     next = 0;
   }
   const waiting = () =>
-    onStream(null, "Start Velora audio and enable OpenChurch B1 in Routing.");
+    onStream(null, "Start Velora audio and choose Routing → Sharing → Share B" + bus + " in Velora.");
   waiting();
   void context.resume().catch(waiting);
   const detach = window.veloraB1?.((rate, bytes) => {
@@ -57,7 +59,7 @@ export function captureVelora(
       live = true;
       onStream(out.stream);
     }
-  });
+  },bus);
   return {
     requestChannels: (_count: number) => {},
     stop() {

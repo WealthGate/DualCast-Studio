@@ -180,7 +180,7 @@ export const createAudioInputCapturePool = (onChange: () => void, devices?: Micr
           else publish();
         });
         const asio = parseAsioInput(key);
-        const capture = key === "velora:b1" ? captureVelora(onStream) : asio ? captureAsioInput(asio.name, asio.channel, onStream)
+        const capture = /^velora:b[123]$/.test(key) ? captureVelora(onStream,Number(key.slice(-1))) : asio ? captureAsioInput(asio.name, asio.channel, onStream)
           : createMicrophoneCapture({ deviceId: key === "default" ? null : key, channelCount, devices, onStream });
         captures.set(key, { capture, stream: null });
       });
