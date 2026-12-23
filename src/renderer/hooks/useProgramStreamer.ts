@@ -6,7 +6,7 @@ import { StreamDestinationInput, StreamStatusPayload, StreamingStatus } from "..
 import { isValidRtmpUrl } from "../../shared/streamingValidation";
 import { formatElapsedTimer } from "../utils/time";
 import { createStreamingCapture } from "../utils/streamingCapture";
-import { streamingProfile, streamingRecoverySettings } from "../../shared/streamingProfile";
+import { broadcastProfile } from "../../shared/streamingProfile";
 import { supports8KEncoding } from "./use8KSupport";
 
 export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>) => {
@@ -32,7 +32,8 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   const startInFlightRef = useRef(false);
   const chunkQueueRef = useRef<Promise<void>>(Promise.resolve());
   const captureErrorRef = useRef<string | null>(null);
-  const recovery = useRef({ active: false, pending: false, attempts: 0, lastAt: 0, timer: 0, notice: "", loadLevel: 0 });
+  const broadcastSettings = useRef(settings);
+  const recovery = useRef({ active: false, pending: false, attempts: 0, lastAt: 0, timer: 0, notice: "" });
   const recoveryDestinations = useRef<StreamDestinationInput[]>([]);
   const startAgain = useRef<(destinations: StreamDestinationInput[]) => Promise<{ ok: boolean; message?: string }>>(async () => ({ ok: false }));
   const lastMedia = useRef(0);
@@ -67,22 +68,15 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     }, delay);
   };
 
-  const requestRecovery = (reason: string, reduceLoad = false) => {
+  const requestRecovery = (reason: string) => {
     if (useAppStore.getState().settings.streamAutoRecover === false) return false;
     if (stopRequestedRef.current && !recovery.current.active) return false;
     if (recovery.current.pending) return true;
     if (Date.now() - recovery.current.lastAt > 30000) recovery.current.attempts = 0;
     if (recovery.current.attempts >= 5) return false;
     recovery.current.attempts += 1; recovery.current.lastAt = Date.now();
-    // Confirmed congestion needs a smaller raster immediately, even if
-    // the operator already selected the low bitrate preset.
-    if (reduceLoad || recovery.current.attempts >= 2)
-      recovery.current.loadLevel = Math.min(3, Math.max(reduceLoad ? 2 : 1, recovery.current.loadLevel + 1));
     recovery.current.active = recovery.current.pending = true;
-    const profile = streamingRecoverySettings(useAppStore.getState().settings, recovery.current.loadLevel);
-    recovery.current.notice = recovery.current.loadLevel > 0
-      ? `Recovered at ${profile.streamResolution} and ${profile.streamFps} fps with lower video bitrate.`
-      : "Stream reconnected with fresh video input.";
+    recovery.current.notice = "Stream reconnected with the original video settings.";
     captureErrorRef.current = null; setLastError(null); setStatus("reconnecting");
     setStatusMessage(`${reason} Reconnecting automatically…`);
     stopRequestedRef.current = true;
@@ -103,7 +97,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
       if (recorder?.state !== "recording" || stopRequestedRef.current || recovery.current.pending) return;
       if (performance.now() - lastMedia.current > 12000) {
         lastMedia.current = performance.now();
-        if (requestRecovery("Streaming capture stopped delivering media.", true)) return;
+        if (requestRecovery("Streaming capture stopped delivering media.")) return;
         const message = "No media received from capture for 12 seconds. Check Program and restart streaming.";
         captureErrorRef.current = message;
         setLastError(message);
@@ -134,7 +128,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   useEffect(() => {
     const unsubscribe = window.dualcast.onStreamStatus((payload) => {
       if (payload.restartRequired) {
-        if (requestRecovery(payload.message || "The stream input fell behind.", payload.reduceLoad)) return;
+        if (requestRecovery(payload.message || "The stream input fell behind.")) return;
         recovery.current.active = recovery.current.pending = false;
         captureErrorRef.current = "Streaming could not sustain delivery after five recovery attempts. Check upload capacity and reduce streaming quality before restarting.";
         setLastError(captureErrorRef.current); setStatusMessage(captureErrorRef.current); setStatus("error");
@@ -221,24 +215,24 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
       }
 
       startInFlightRef.current = true;
-      if (!recovery.current.active) { recovery.current.attempts = 0; recovery.current.loadLevel = 0; recovery.current.notice = ""; streamBegan.current = null; }
+      if (!recovery.current.active) { recovery.current.attempts = 0; broadcastSettings.current = settings; recovery.current.notice = ""; streamBegan.current = null; }
       recoveryDestinations.current = enabledDestinations;
       stopRequestedRef.current = false;
       captureErrorRef.current = null;
       setLastError(null);
-      if (recovery.current.loadLevel === 0 && settings.streamResolution === "8k" && !(await supports8KEncoding(settings.streamFps))) {
+      const output = broadcastSettings.current;
+      const profile = broadcastProfile(output);
+      if (profile.resolution === "8k" && !(await supports8KEncoding(profile.fps))) {
         startInFlightRef.current = false;
         return { ok: false, message: "8K streaming requires a compatible hardware encoder. Choose a lower resolution." };
       }
       setStatusMessage(null);
       setElapsedSeconds(0);
-      const profileSettings = streamingRecoverySettings(settings, recovery.current.loadLevel);
-      const profile = streamingProfile(profileSettings.streamPreset, profileSettings.streamResolution, profileSettings.streamFps);
       const mimeType = pickStreamingRecorderMimeType(profile.width);
 
       let capture: ReturnType<typeof createStreamingCapture>;
       try {
-        capture = createStreamingCapture(canvasRef.current, profileSettings.streamPreset, profileSettings.streamFps, profileSettings.streamResolution);
+        capture = createStreamingCapture(canvasRef.current, profile.preset, profile.fps, profile.resolution);
       } catch (error) {
         startInFlightRef.current = false;
         return { ok: false, message: error instanceof Error ? error.message : "Streaming capture failed." };
@@ -260,14 +254,14 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
         startResult = await window.dualcast.startStream({
           destinations: enabledDestinations,
           hasAudio: true,
-          preset: profileSettings.streamPreset,
-          resolution: profileSettings.streamResolution,
-          fps: profileSettings.streamFps,
-          audioBitrate: settings.streamAudioBitrate,
-          encoder: settings.streamEncoder,
+          preset: profile.preset,
+          resolution: profile.resolution,
+          fps: profile.fps,
+          audioBitrate: output.streamAudioBitrate,
+          encoder: output.streamEncoder,
           inputVideoCodec: mimeType.includes("h264") ? "h264" : "other",
-          copyVideo: settings.streamPassthrough !== false && mimeType.includes("h264"),
-          autoRecover: settings.streamAutoRecover !== false
+          copyVideo: output.streamPassthrough !== false && mimeType.includes("h264"),
+          autoRecover: output.streamAutoRecover !== false
         });
       } catch (error) {
         cleanupCapture();
@@ -295,7 +289,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
         const options: MediaRecorderOptions & { videoKeyFrameIntervalDuration: number } = {
           mimeType: mimeType || undefined,
           videoBitsPerSecond: bitrate,
-          audioBitsPerSecond: settings.streamAudioBitrate * 1000,
+          audioBitsPerSecond: output.streamAudioBitrate * 1000,
           videoKeyFrameIntervalDuration: 2000
         };
         const recorder = new MediaRecorder(outputStream, options);
@@ -318,7 +312,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
           if (pendingBytes > byteLimit || pendingChunks > 8) {
             deliveryFailed = true;
             const message = "Streaming cannot keep up. Choose a lower streaming quality or fewer destinations, then restart the stream.";
-            if (requestRecovery("Streaming capture delivery fell behind.", true)) return;
+            if (requestRecovery("Streaming capture delivery fell behind.")) return;
             captureErrorRef.current = message;
             setLastError(message);
             setStatusMessage(message);

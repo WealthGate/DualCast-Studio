@@ -11,7 +11,7 @@ import path from "path";
 import { registerIpcHandlers } from "./services/ipc";
 import { registerRemoteControlIpc } from "./services/remoteControlIpc";
 import { stopNetworkOutput } from "./services/networkOutputService";
-import { setupLogging } from "./services/logger";
+import log, { setupLogging } from "./services/logger";
 import { configureHotkeys, registerHotkeys, unregisterHotkeys } from "./services/hotkeyService";
 import { initializeUpdater, stopUpdater } from "./services/updateService";
 import { cleanupRecordingSessions, cleanupStaleRecordingFiles } from "./services/recordingService";
@@ -68,6 +68,13 @@ const createMainWindow = () => {
   });
 
   const devServerUrl = isDev ? process.env.VITE_DEV_SERVER_URL : null;
+  mainWindow.on("unresponsive", () => log.warn("Studio renderer unresponsive"));
+  mainWindow.on("responsive", () => log.info("Studio renderer responsive again"));
+  mainWindow.webContents.on("render-process-gone", (_event, details) => {
+    log.error("Studio renderer exited", details.reason, details.exitCode);
+    forceStopStreaming();
+    stopVirtualCamera();
+  });
   registerVelora(mainWindow.webContents);
   registerAsio(mainWindow.webContents);
   registerRemoteControlIpc(mainWindow.webContents);
@@ -97,6 +104,10 @@ if (!hasSingleInstanceLock) {
 
   app.whenReady().then(async () => {
     setupLogging();
+    log.info("Studio started", app.getVersion());
+    app.on("child-process-gone", (_event, details) => {
+      if (details.reason !== "clean-exit") log.warn("Child process exited", details.type, details.reason, details.exitCode);
+    });
     try {
       if (!await requireTermsAcceptance()) {
         app.quit();

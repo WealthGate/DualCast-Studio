@@ -34,6 +34,12 @@ module.exports = async function verifyFrameRecovery() {
     store.getState().setStudioState({scenes:[{...scene,sourceIds:[camera.id,ticker.id,unavailable.id]}],sources:{[camera.id]:camera,[ticker.id]:ticker,[unavailable.id]:unavailable},groups:[],previewSceneId:scene.id,programSceneId:scene.id});
     previewDraws=programDraws=0; await wait(1800);
     if(previewDraws<minimumPreview||programDraws<minimumProgram) throw Error('An unavailable overlay froze healthy layers: '+JSON.stringify({previewDraws,programDraws,samePreview:previewContext.canvas===document.querySelector('.preview-pane canvas'),sameProgram:programContext.canvas===document.querySelector('.program-pane canvas'),status:document.querySelector('[role=status]')?.textContent,alerts:[...document.querySelectorAll('[role=alert]')].map(e=>e.textContent),ready:sourceVideo.readyState,scene:store.getState().programSceneSnapshot}));
+    if (document.querySelector('.display-workspace .source-notice')) throw Error('Notice covers Program');
+    const notice = document.querySelector('.sources-list .source-notice');
+    if (!notice?.textContent.includes('Unavailable') || !notice.textContent.includes('Retry capture')) throw Error('Source failure is missing from Sources');
+    notice.querySelector('.dismiss-source-notice').click();
+    await wait(100);
+    if (document.body.contains(notice)) throw Error('Source notification was not dismissed');
     return {bufferingSource:'other layers continue',unavailableOverlay:'other layers continue',previewDraws,programDraws};
   } finally {
     if(sourceVideo) delete sourceVideo.readyState;

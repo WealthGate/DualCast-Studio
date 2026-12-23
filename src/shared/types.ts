@@ -431,7 +431,7 @@ export type StreamStopResult = {
 };
 
 export type StreamStatusPayload = {
-  reduceLoad?: boolean;
+  congested?: boolean;
   restartRequired?: boolean;
   status: StreamingStatus;
   message?: string | null;
@@ -608,6 +608,7 @@ export type StreamingAuthorizationResult = {
 };
 
 export type YouTubeBroadcastStatus = {
+  channelTitle?: string;
   ok: boolean;
   message: string;
   lifeCycleStatus?: string;

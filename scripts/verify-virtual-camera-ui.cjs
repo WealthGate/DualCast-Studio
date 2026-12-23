@@ -70,9 +70,9 @@ if (!process.versions.electron) {
       fs.writeFileSync(path.join(root, 'tmp/virtual-camera-ui.png'), (await studio.webContents.capturePage()).toPNG());
       await click('Stop Virtual Camera'); await wait(350); await sample([0, 0, 0]);
       await click('Start Virtual Camera'); await wait(400); await sample([0, 0, 255]);
-      await click('Stop Virtual Camera'); await click('Remove Virtual Camera');
-      const status = await service.getVirtualCameraStatus(); assert.equal(status.installed, false);
-      console.log('PASS: real Controls install/start/stop/remove, renderer-to-main frame IPC and native acknowledgements, external camera captures Program, Preview stays private, TAKE, black/restore, restart and narrow dock.');
+      await click('Stop Virtual Camera'); assert.equal(await js("document.querySelector('#camera-acceptance').textContent.includes('Remove Virtual Camera')"), false);
+      const status = await service.getVirtualCameraStatus(); assert.equal(status.installed, true); assert.equal(status.state, "stopped");
+      console.log('PASS: real Controls install/start/stop, renderer-to-main frame IPC and native acknowledgements, external camera captures Program, Preview stays private, TAKE, black/restore, restart and narrow dock.');
     } catch (error) {
       console.error(error);
       const text = await js(`document.querySelector('#camera-acceptance')?.textContent`).catch(() => ''); console.error(text);

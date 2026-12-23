@@ -34,13 +34,14 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
     track.contentHint = "motion";
     let writing = 0, stopped = false;
     const stats = {accepted:0,busyDrops:0,cadenceDrops:0,maxWriteMs:0};
+    const maxPending = Math.max(3, Math.ceil(fps / 10));
     const shouldDraw = createFrameCadence(fps);
     const draw = (now: number) => {
       // The initial frame must also seed the cadence. Accepting another
       // compositor callback immediately afterwards can put two H.264 frames
       // into the same millisecond WebM timestamp at stream startup.
       if (!shouldDraw(now)) { stats.cadenceDrops++; return; }
-      if (stopped || writing >= 3) { stats.busyDrops++; return; }
+      if (stopped || writing >= maxPending) { stats.busyDrops++; return; }
       stats.accepted++;
       const frameSource = writer && source.width === size.width && source.height === size.height ? source : canvas;
       if (frameSource === canvas) context.drawImage(source, 0, 0, canvas.width, canvas.height);

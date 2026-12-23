@@ -7,14 +7,16 @@ import ScripturePanel from "../ScripturePanel";
 describe("Scripture controls", () => {
   it("places live, navigation, slide and offline actions beside the reference picker", () => {
     const html = renderToStaticMarkup(React.createElement(ScripturePanel));
-    const picker = html.slice(html.indexOf('class="scripture-reference-picker"'), html.indexOf('class="scripture-direct-reference"'));
+    const picker = html.slice(html.indexOf('class="scripture-reference-picker"'), html.indexOf('id="resolvedReference"'));
     for (const label of ["Show Live (Enter)", "Hide Scripture", "Previous Verse", "Next Verse", "Create Slides in Preview", "Save Passage Offline"]) {
       expect(picker).toContain(label);
     }
-    expect(picker).toContain("Jump to verse");
-    expect(picker).toContain('aria-label="Bible verse"');
-    expect(picker).toContain('aria-label="Through verse"');
-    expect(picker).toContain("Jump live");
+    expect(html.indexOf('id="scriptureReference"')).toBeLessThan(html.indexOf('id="scriptureSource"'));
+    expect(picker).toContain('aria-label="Bible books"');
+    expect(picker).toContain(">Genesis</button>");
+    expect(picker).toContain(">Revelation</button>");
+    expect(picker).not.toContain("<select");
+    expect(html).not.toContain("Jump live");
     expect(html).not.toContain("Load Reference");
     expect(html).not.toContain("Load John");
     expect(html.match(/Create Slides in Preview/g)).toHaveLength(1);

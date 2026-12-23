@@ -10,13 +10,21 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.77**.
+The current release is **v0.6.82**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
 - Linux: download the `.AppImage` or `.deb`.
 
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
+
+## OpenChurch Broadcast Studio 0.6.82
+
+- Short upload stalls have a bounded recovery window. Reconnecting keeps the selected video bitrate, resolution and frame rate. Sustained congestion or hardware overload can still interrupt delivery.
+- Sanctuary displays can recover after a missing frame acknowledgement. A buffering video can hold its last picture while the other layers continue. Look in **Sources** to retry or dismiss a disconnected input.
+- Type **John 3 16** or **1 Corinthians 13 4-7** at the top of Scripture, or choose a book, chapter and verse in the grids. Shift-click the last verse to extend a range. Press Enter in the reference field or double-click a verse to go live.
+- Live Preview Blend stays where you release it. Moving fully right completes the transition. The virtual camera uses one Start/Stop control.
+- Connected accounts use the channel or profile name provided by YouTube or Facebook.
 
 Starting with v0.4.0, the installed app checks GitHub Releases automatically. The v0.6.9 header keeps an update button visible at all times, shows the installed version, changes to `Update to v[version]` when a newer release is detected, reports download progress, and then changes to `Restart & Install`. `Menu > Check for Updates` remains available as an additional manual check, and the alert includes a GitHub download fallback.
 

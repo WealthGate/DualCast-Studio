@@ -143,7 +143,7 @@ const SettingsPanel: React.FC = () => {
               <div className="credential-status-row">
                 <span className={status?.configured ? "tag" : "warn-pill"}>{status?.configured ? `Configured (${status.source})` : "Setup required"}</span>
                 {status?.clientIdHint ? <span className="field-help">Client: {status.clientIdHint}</span> : null}
-                {status?.account ? <span className="tag">Signed in: {status.account}</span> : null}
+                {status?.account ? <span className="tag">Signed in: {status.account.includes("@") ? label : status.account}</span> : null}
               </div>
               <div className="field"><label htmlFor={`${provider}-client-id`}>{provider === "youtube" ? "Desktop OAuth Client ID" : "App ID"}</label><input id={`${provider}-client-id`} autoComplete="off" value={credentials[provider].clientId} onChange={(event) => setCredentials((current) => ({ ...current, [provider]: { ...current[provider], clientId: event.target.value } }))} placeholder={status?.configured ? "Enter only to replace saved credentials" : provider === "youtube" ? "…apps.googleusercontent.com" : "Facebook App ID"} /></div>
               <div className="field"><label htmlFor={`${provider}-client-secret`}>{provider === "youtube" ? "Client Secret (optional)" : "App Secret"}</label><input id={`${provider}-client-secret`} type="password" autoComplete="new-password" value={credentials[provider].clientSecret} onChange={(event) => setCredentials((current) => ({ ...current, [provider]: { ...current[provider], clientSecret: event.target.value } }))} placeholder={status?.configured ? "Saved securely; enter only to replace" : provider === "youtube" ? "Enter only if Google supplied one" : "Application client secret"} /></div>

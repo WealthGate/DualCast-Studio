@@ -110,7 +110,7 @@ function readFrameTimes(output) {
   let reportCongestion;
   const congested = new Promise(resolve => { reportCongestion=resolve; });
   const began = Date.now();
-  service.setStreamStatusPublisher(state => { states.push(state.status); if(state.status==='live') firstLive ??= Date.now()-began; if(state.status==='error') fatal=state.lastError||state.message; if(state.restartRequired&&state.reduceLoad){congestion ??= Date.now()-began;reportCongestion();} });
+  service.setStreamStatusPublisher(state => { states.push(state.status); if(state.status==='live') firstLive ??= Date.now()-began; if(state.status==='error') fatal=state.lastError||state.message; if(state.restartRequired&&state.congested){congestion ??= Date.now()-began;reportCongestion();} });
   try {
     await wait(1000);
     const started = await service.startStreaming({destinations:[{id:'probe',name:'Local integration test',enabled:true,rtmpUrl:`rtmp://127.0.0.1:${publishPort}/live`,streamKey:'probe'}],hasAudio:true,preset,resolution,fps,audioBitrate:192,encoder,copyVideo,inputVideoCodec:'h264',autoRecover:expectCongestion});
@@ -127,9 +127,9 @@ function readFrameTimes(output) {
       await Promise.race([congested,ended,wait(Math.min(seconds+4,40)*1000)]);
       source.kill('SIGKILL');await wait(300);
       const transportLog=fs.readFileSync(service.getStreamLogPath(),'utf8');
-      if(!congestion||fatal||congestion>40000||uploadedBytes<16000)throw Error('Insufficient upload did not request a bounded lower-bandwidth recovery over a working local transport. '+JSON.stringify({seconds,uploadKbps,uploadedBytes,congestionRecoveryMs:congestion,firstLiveMs:firstLive,error:fatal,statuses:[...new Set(states)]}));
-      if(/FIFO queue full|queue overflow|FIFO queue flushed/i.test(transportLog))throw Error('Congestion discarded packets before adapting.');
-      console.log(JSON.stringify({encoder,copyVideo,uploadKbps,uploadedBytes,congestionRecoveryMs:congestion,lowerBandwidthRequested:true,discardedPackets:false,statuses:[...new Set(states)],error:fatal}));
+      if(!congestion||fatal||congestion>40000||uploadedBytes<16000)throw Error('Insufficient upload did not request a bounded same-profile recovery over a working local transport. '+JSON.stringify({seconds,uploadKbps,uploadedBytes,congestionRecoveryMs:congestion,firstLiveMs:firstLive,error:fatal,statuses:[...new Set(states)]}));
+      if(/FIFO queue full|queue overflow|FIFO queue flushed/i.test(transportLog))throw Error('Congestion discarded packets before recovery.');
+      console.log(JSON.stringify({encoder,copyVideo,uploadKbps,uploadedBytes,congestionRecoveryMs:congestion,congestionDetected:true,discardedPackets:false,statuses:[...new Set(states)],error:fatal}));
       return;
     }
     const sourceCode = await Promise.race([ended, wait((seconds+4)*1000).then(()=>-1)]);

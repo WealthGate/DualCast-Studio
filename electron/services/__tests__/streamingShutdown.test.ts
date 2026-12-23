@@ -84,7 +84,9 @@ describe("stream shutdown", () => {
     await startStreaming(payload);
     child.process.stderr.emit("data", "frame= 30 fps=30 time=00:00:01.00\r");
     const pending = sendStreamChunk(new Uint8Array([1, 2, 3]));
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(child.process.stdin.destroyed).toBe(false);
+    await vi.advanceTimersByTimeAsync(4000);
     await pending;
     expect(child.process.stdin.destroyed).toBe(true);
     expect(child.process.kill).toHaveBeenCalledWith("SIGINT");
@@ -173,7 +175,7 @@ describe("stream shutdown", () => {
     await vi.advanceTimersByTimeAsync(6000); report(5);
     expect(publish.mock.lastCall?.[0].restartRequired).toBe(false);
     await vi.advanceTimersByTimeAsync(6000); report(8);
-    expect(publish.mock.lastCall?.[0]).toMatchObject({ restartRequired: true, reduceLoad: true });
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ restartRequired: true, congested: true });
   });
 
   it("recognizes stream-copy delivery without an encoded-frame counter", async () => {
@@ -192,7 +194,7 @@ describe("stream shutdown", () => {
     const child=encoder();mocks.spawn.mockReturnValue(child.process);
     const publish=vi.fn();setStreamStatusPublisher(publish);await startStreaming({...payload,autoRecover:true});
     child.process.stderr.emit("data","frame= 30 fps=30 time=00:00:01.00\r");
-    await sendStreamChunk(new Uint8Array([1]));await vi.advanceTimersByTimeAsync(1500);
+    await sendStreamChunk(new Uint8Array([1]));await vi.advanceTimersByTimeAsync(6000);
     expect(publish.mock.lastCall?.[0].status).toBe("reconnecting");
     expect(publish.mock.lastCall?.[0].restartRequired).toBe(true);
     expect(child.process.kill).toHaveBeenCalledWith("SIGKILL");
@@ -203,23 +205,23 @@ describe("stream shutdown", () => {
     expect(publish.mock.lastCall?.[0].restartRequired).toBe(false);
   });
 
-  it("reduces load when a live output closes before its blocked write times out", async () => {
+  it("flags congestion when a live output closes before its blocked write times out", async () => {
     const child = encoder(); mocks.spawn.mockReturnValue(child.process);
     const publish = vi.fn(); setStreamStatusPublisher(publish);
     await startStreaming({ ...payload, autoRecover: true });
     child.process.stderr.emit("data", "frame= 30 fps=30 time=00:00:01.00\r");
     await sendStreamChunk(new Uint8Array([1]));
     child.process.emit("close", 1, null);
-    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "reconnecting", restartRequired: true, reduceLoad: true });
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "reconnecting", restartRequired: true, congested: true });
   });
 
-  it("lowers bandwidth on the first output overflow instead of waiting for closely spaced failures", async () => {
+  it("flags congestion on the first output overflow instead of waiting for closely spaced failures", async () => {
     const child = encoder(); mocks.spawn.mockReturnValue(child.process);
     const publish = vi.fn(); setStreamStatusPublisher(publish);
     await startStreaming({ ...payload, autoRecover: true });
     child.process.stderr.emit("data", "frame= 30 fps=30 time=00:00:01.00\r");
     child.process.stderr.emit("data", "FIFO queue full\r");
-    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "reconnecting", restartRequired: true, reduceLoad: true });
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "reconnecting", restartRequired: true, congested: true });
     expect(child.process.kill).toHaveBeenCalledWith("SIGKILL");
   });
 
@@ -230,7 +232,7 @@ describe("stream shutdown", () => {
     child.process.stderr.emit("data", "[fifo] FIFO que");
     expect(publish.mock.lastCall?.[0].restartRequired).toBe(false);
     child.process.stderr.emit("data", "ue full\r\r");
-    expect(publish.mock.lastCall?.[0]).toMatchObject({ restartRequired: true, reduceLoad: true });
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ restartRequired: true, congested: true });
   });
 
   it("requires promised audio and bounds interleaving when video pauses", () => {

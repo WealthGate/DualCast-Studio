@@ -11,18 +11,12 @@ export const streamingProfile = (preset: StreamingPreset, resolution?: VideoReso
   return { ...size, videoBitsPerSecond: Math.round(base * pixels * rate / 1000) * 1000 };
 };
 
-// Try reducing compression bitrate first, which preserves motion cadence.
-// After repeated stalls, reduce the raster and then the capture workload.
-export const streamingRecoverySettings = <T extends {
+// Capture the output parameters once per broadcast so a retry cannot change quality.
+export const broadcastProfile = (settings: {
   streamPreset: StreamingPreset; streamResolution?: VideoResolution; streamFps: FrameRatePreset;
-}>(settings: T, level: number): T => {
-  if (level <= 0) return settings;
-  const originalResolution = !settings.streamResolution || settings.streamResolution === "auto"
-    ? settings.streamPreset === "low" ? "720p" : "1080p" : settings.streamResolution;
-  return {
-    ...settings,
-    streamPreset: "low",
-    streamResolution: level === 1 ? originalResolution : "720p",
-    streamFps: level === 1 ? settings.streamFps : Math.min(level === 2 ? 30 : 15, settings.streamFps) as FrameRatePreset
-  };
-};
+}) => ({
+  preset: settings.streamPreset,
+  resolution: settings.streamResolution,
+  fps: settings.streamFps,
+  ...streamingProfile(settings.streamPreset, settings.streamResolution, settings.streamFps)
+});

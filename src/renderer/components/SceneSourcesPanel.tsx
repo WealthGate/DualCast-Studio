@@ -1,3 +1,4 @@
+import { useSourceNotices } from "../store/sourceNotices";
 import React, { useEffect, useMemo, useState } from "react";
 import { useAppStore } from "../store/useAppStore";
 import { Source, SourceCrop, SourceRect, SourceType } from "../../shared/types";
@@ -34,6 +35,7 @@ const parseNumber = (value: string, fallback: number) => {
 };
 
 const SceneSourcesPanel: React.FC<{ followProgram?: boolean }> = ({ followProgram = false }) => {
+  const { notices, preparation } = useSourceNotices();
   const {
     scenes,
     sources,
@@ -504,6 +506,14 @@ const SceneSourcesPanel: React.FC<{ followProgram?: boolean }> = ({ followProgra
           <button className="btn btn-outline btn-compact" disabled={!activeScene || activeSceneLocked} onClick={() => { setSourceType("scrolling-text"); setToolOverlay("add"); }}>Add Scrolling Text</button>
           <RowAction icon="▤" label="Manage Groups" onClick={() => setToolOverlay("groups")} />
         </div>
+        {preparation && !notices.length ? <p role="status" className="field-help">{preparation}</p> : null}
+        {notices.map(notice => (
+          <div key={notice.id} role="alert" className="field-help source-notice">
+            <span><strong>{notice.name}</strong> {notice.message}</span>
+            <button type="button" onClick={notice.retry}>Retry capture</button>
+            <button type="button" className="dismiss-source-notice" onClick={notice.dismiss}>Dismiss</button>
+          </div>
+        ))}
         {sceneSources.length === 0 ? <div className="empty-hint">No sources in {activeScene?.name ?? "this scene"}.</div> : null}
         {sceneSources.map((source, index) => (
           <div

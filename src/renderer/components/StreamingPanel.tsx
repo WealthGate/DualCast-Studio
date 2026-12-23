@@ -332,6 +332,14 @@ const StreamingPanel: React.FC<StreamingPanelProps> = ({ streamer, onOpenMixer, 
     }
   };
 
+  const connectedName = (destination: StreamDestinationConfig) => {
+    const saved = destination.authorizedAccount;
+    if (destination.platform === "youtube") {
+      return youtubeStatuses[destination.id]?.channelTitle || (saved?.includes("@") ? "YouTube channel" : saved);
+    }
+    return saved?.includes("@") ? "Facebook account" : saved;
+  };
+
   return (
     <section className="panel streaming-panel">
       <div className="panel-header">
@@ -494,7 +502,7 @@ const StreamingPanel: React.FC<StreamingPanelProps> = ({ streamer, onOpenMixer, 
               <div className="field" role="status">
                 <span>{youtubeStatuses[destination.id]?.message ?? "Checking YouTube broadcast status…"}</span>
                 <button className="btn btn-outline btn-compact" onClick={() => void window.dualcast.openYouTubeBroadcast(destination.providerBroadcastId!).catch(() => setLocalMessage("Could not open the broadcast link."))}>Open this broadcast</button>
-                <YouTubeLiveChat chatId={youtubeStatuses[destination.id]?.liveChatId} account={destination.authorizedAccount} />
+                <YouTubeLiveChat chatId={youtubeStatuses[destination.id]?.liveChatId} account={connectedName(destination)} />
               </div>
             ) : null}
             {destination.platform === "youtube" || destination.platform === "facebook" ? (
@@ -509,7 +517,7 @@ const StreamingPanel: React.FC<StreamingPanelProps> = ({ streamer, onOpenMixer, 
                 {destination.authorizedAccount ? (
                   <button className="btn btn-outline" onClick={() => authorizeDestination(destination, true)} disabled={isActive || authorizingId === destination.id}>Change Account</button>
                 ) : null}
-                <span className={destination.authorizedAccount ? "tag" : "field-help"}>{destination.authorizedAccount ? `Connected: ${destination.authorizedAccount}` : "Sign in with the account used by this streaming platform."}</span>
+                <span className={destination.authorizedAccount ? "tag" : "field-help"}>{destination.authorizedAccount ? `Connected: ${connectedName(destination)}` : "Sign in with the account used by this streaming platform."}</span>
               </div>
             ) : null}
             <div className="field">
@@ -619,7 +627,7 @@ const StreamingPanel: React.FC<StreamingPanelProps> = ({ streamer, onOpenMixer, 
       </div>
       <div className="field">
         <label><input type="checkbox" disabled={isActive} checked={settings.streamPassthrough !== false} onChange={event => updateSettings({ streamPassthrough: event.target.checked })} /> Reuse compatible H.264 video to reduce CPU load</label>
-        <label><input type="checkbox" disabled={isActive} checked={settings.streamAutoRecover !== false} onChange={event => updateSettings({ streamAutoRecover: event.target.checked })} /> Reconnect automatically after stalls</label>
+        <label><input type="checkbox" disabled={isActive} checked={settings.streamAutoRecover !== false} onChange={event => updateSettings({ streamAutoRecover: event.target.checked })} /> Reconnect automatically at the selected quality</label>
       </div>
       <div className="streaming-status-row">
         <div className="streaming-status">

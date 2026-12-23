@@ -180,6 +180,26 @@ const requestYouTubeAccessToken = async (
   return token.access_token;
 };
 
+// Broadcast snippets identify the owning channel. A Google sign-in address
+// can be a generated Brand Account alias and is never a channel display name.
+const channelTitles = new Map<string, { title: string; expires: number }>();
+const youtubeChannelTitle = async (headers: Record<string, string>, channelId?: string) => {
+  const cached = channelId && channelTitles.get(channelId);
+  if (cached && cached.expires > Date.now()) return cached.title;
+  const query = channelId ? "id=" + encodeURIComponent(channelId) : "mine=true";
+  const response = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&" + query, {
+    headers, signal: AbortSignal.timeout(8000)
+  });
+  const channels = await readYouTubeResponse<{ items?: Array<{ id?: string; snippet?: { title?: string } }> }>(response, "YouTube channel lookup");
+  const channel = channels.items?.[0];
+  const title = channel?.snippet?.title?.trim();
+  if (channel?.id && title) {
+    if (channelTitles.size >= 64) channelTitles.clear();
+    channelTitles.set(channel.id, { title, expires: Date.now() + 600_000 });
+  }
+  return title;
+};
+
 const authorizeYouTube = async (
   payload: StreamingAuthorizationPayload
 ): Promise<StreamingAuthorizationResult> => {
@@ -197,9 +217,7 @@ const authorizeYouTube = async (
     Authorization: `Bearer ${accessToken}`,
     "Content-Type": "application/json"
   };
-  const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers });
-  const profile = await readYouTubeResponse<{ email?: string; name?: string }>(profileResponse, "YouTube account lookup");
-  const account = profile.email || profile.name || "YouTube account";
+  const account = await youtubeChannelTitle(headers) || "YouTube channel";
   const storedToken = getStoredProviderToken("youtube");
   if (storedToken) setStoredProviderToken("youtube", { ...storedToken, account });
   const currentValidationError = validateYouTubeBroadcastSettings(broadcastSettings);
@@ -296,7 +314,7 @@ export const getYouTubeBroadcastStatus = async (id: string): Promise<YouTubeBroa
     validateBroadcastId(id);
     const token = await getYouTubeSessionToken();
     const headers = { Authorization: `Bearer ${token}` };
-    const broadcast = await readYouTubeResponse<{ items?: Array<{ snippet?: { liveChatId?: string }; status?: { lifeCycleStatus?: string; privacyStatus?: string }; contentDetails?: { boundStreamId?: string; enableAutoStart?: boolean } }> }>(await fetch(
+    const broadcast = await readYouTubeResponse<{ items?: Array<{ snippet?: { liveChatId?: string; channelId?: string }; status?: { lifeCycleStatus?: string; privacyStatus?: string }; contentDetails?: { boundStreamId?: string; enableAutoStart?: boolean } }> }>(await fetch(
       `https://www.googleapis.com/youtube/v3/liveBroadcasts?part=snippet,status,contentDetails&id=${encodeURIComponent(id)}`, { headers, signal: AbortSignal.timeout(8000) }
     ), "YouTube broadcast status");
     const item = broadcast.items?.[0];
@@ -316,7 +334,8 @@ export const getYouTubeBroadcastStatus = async (id: string): Promise<YouTubeBroa
       : streamStatus !== "active" ? `YouTube has not confirmed incoming video (${streamStatus ?? "unknown"}). Check the stream key and YouTube Studio ingest health.${visibility}`
       : item.contentDetails?.enableAutoStart === false ? `YouTube is receiving video. Click Go Live in YouTube Studio to publish this broadcast.${visibility}`
       : `YouTube is receiving video, but the broadcast is not live yet (${lifeCycleStatus ?? "pending"}). Check YouTube Studio.${visibility}`;
-    return { ok: true, lifeCycleStatus, streamStatus, privacyStatus, liveChatId: item.snippet?.liveChatId, message };
+    const channelTitle = item.snippet?.channelId ? await youtubeChannelTitle(headers, item.snippet.channelId).catch(() => undefined) : undefined;
+    return { ok: true, channelTitle, lifeCycleStatus, streamStatus, privacyStatus, liveChatId: item.snippet?.liveChatId, message };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "YouTube broadcast status could not be verified." };
   }
@@ -332,10 +351,10 @@ const authorizeFacebook = async (
   if (!appId || !appSecret) return { ok: false, message: "Open Settings → Streaming Accounts and enter the Facebook app ID and app secret." };
   const savedToken = payload.forceAccountSelection ? null : getStoredProviderToken("facebook");
   if (savedToken?.accessToken) {
-    const profileResponse = await fetch(`https://graph.facebook.com/${graphVersion}/me?fields=id,name,email&access_token=${encodeURIComponent(savedToken.accessToken)}`);
+    const profileResponse = await fetch(`https://graph.facebook.com/${graphVersion}/me?fields=id,name&access_token=${encodeURIComponent(savedToken.accessToken)}`);
     if (profileResponse.ok) {
-      const profile = await profileResponse.json() as { name?: string; email?: string };
-      const account = profile.email || profile.name || savedToken.account || "Facebook account";
+      const profile = await profileResponse.json() as { name?: string };
+      const account = profile.name?.trim() || "Facebook account";
       setStoredProviderToken("facebook", { ...savedToken, account });
       return { ok: true, account, message: "Facebook is connected with the saved account. Choose or create the Live event in Facebook, then paste its Server URL and Stream Key if Facebook does not provide them through your app permissions." };
     }
@@ -356,10 +375,10 @@ const authorizeFacebook = async (
   const tokenResponse = await fetch(`https://graph.facebook.com/${graphVersion}/oauth/access_token?${new URLSearchParams({ client_id: appId, client_secret: appSecret, redirect_uri: redirectUri, code })}`);
   if (!tokenResponse.ok) throw new Error("Facebook token exchange failed.");
   const token = await tokenResponse.json() as { access_token: string };
-  const profileResponse = await fetch(`https://graph.facebook.com/${graphVersion}/me?fields=id,name,email&access_token=${encodeURIComponent(token.access_token)}`);
+  const profileResponse = await fetch(`https://graph.facebook.com/${graphVersion}/me?fields=id,name&access_token=${encodeURIComponent(token.access_token)}`);
   if (!profileResponse.ok) throw new Error("Facebook account lookup failed.");
-  const profile = await profileResponse.json() as { name?: string; email?: string };
-  const account = profile.email || profile.name || "Facebook account";
+  const profile = await profileResponse.json() as { name?: string };
+  const account = profile.name?.trim() || "Facebook account";
   setStoredProviderToken("facebook", { accessToken: token.access_token, account });
   return { ok: true, account, message: "Facebook connected. Choose or create the Live event in Facebook, then paste its Server URL and Stream Key if Facebook does not provide them through your app permissions." };
 };

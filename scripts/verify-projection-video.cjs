@@ -29,7 +29,15 @@ module.exports=async function verifyProjectionVideo(primary,root){
   const previousReady=readySignals;for(let i=0;i<70&&readySignals===previousReady;i++)await wait(30);if(readySignals===previousReady)throw Error('Stalled output did not request a fresh keyframe');
   const before=await decoded();await output.webContents.executeJavaScript('VideoDecoder.prototype.decode=window.__decode;void 0;');
   for(let i=0;i<100&&(await decoded())===before;i++)await wait(30);if((await decoded())===before)throw Error('Encoded output did not recover');
-  return {connected:true,dimensions,cutBlackRestore:true,connectedStallRecovery:true,productionPreloadAndRouter:true,singleHardwareEncoder:true};
+  // Simulate a hardware encoder that accepts frames but silently stops
+  // producing output. Only the replacement instance can send pictures.
+  await primary.webContents.executeJavaScript("window.__originalEncode=VideoEncoder.prototype.encode; VideoEncoder.prototype.encode=function(...args){if(!window.__blockedEncoder)window.__blockedEncoder=this;if(this!==window.__blockedEncoder)return window.__originalEncode.apply(this,args)};void 0;");
+  await wait(500);
+  const stalled=await decoded();
+  for(let i=0;i<180&&(await decoded())===stalled;i++)await wait(30);
+  await primary.webContents.executeJavaScript("VideoEncoder.prototype.encode=window.__originalEncode;delete window.__blockedEncoder;void 0;");
+  if((await decoded())===stalled)throw Error('Silent display encoder did not restart');
+  return {connected:true,dimensions,cutBlackRestore:true,connectedStallRecovery:true,encoderStallRecovery:true,productionPreloadAndRouter:true,singleHardwareEncoder:true};
  }finally{
   await service.closeProjectionWindows();
   await primary.webContents.executeJavaScript(`(async()=>{const {store,wait}=window.__transitionCheck,s=window.__projectionTestRestore;if(!s)return;store.setState({settings:{...store.getState().settings,sanctuaryDisplay:{...store.getState().settings.sanctuaryDisplay,mode:'independent'}}});await wait(50);window.dualcast.sendProjectionSignal=s.send;window.dualcast.onProjectionSignal=s.on;window.dualcast.sendProgramVideoFrame=s.video;store.setState({settings:s.settings});})()`).catch(()=>{});

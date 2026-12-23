@@ -260,9 +260,11 @@ if (!process.versions.electron) {
       const afterComplete=await readFader();
       if(afterComplete.revision!==beforeComplete.revision+1 || afterComplete.program!=="blue" || afterComplete.pixel[2]<245) throw Error(`Endpoint swapped scenes more than once: ${JSON.stringify(afterComplete)}`);
       mouse("mouseDown", 0); mouse("mouseMove", 0.6); await sleep(75); mouse("mouseUp", 0.6); await sleep(200);
-      for(let i=0;i<20 && (await readFader()).blend!==0;i++) await sleep(25);
-      if((await readFader()).blend!==0) throw Error("Fader did not return to Program after release.");
-      result.fader={forwardSamples:faderPixels, endpointTakes:afterComplete.revision-beforeComplete.revision, resetOnRelease:true, independentOfSelectedEffect:true};
+      const held=await readFader();
+      await sleep(500);
+      const released=await readFader();
+      if(Math.abs(held.blend-0.6)>0.12 || released.blend!==held.blend || released.revision!==held.revision || released.pixel[0]<60 || released.pixel[2]<60) throw Error("Fader did not hold a live mix after release.");
+      result.fader={forwardSamples:faderPixels, endpointTakes:afterComplete.revision-beforeComplete.revision, holdsOnRelease:true, independentOfSelectedEffect:true};
       result.transitionButtons=await window.webContents.executeJavaScript(`(async () => {
         const {sceneTransitions}=await import('/utils/transitions.ts');
         const {store,wait,pixel,seed}=window.__transitionCheck;

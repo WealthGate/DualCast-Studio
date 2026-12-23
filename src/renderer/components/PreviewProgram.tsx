@@ -10,6 +10,7 @@ import { drawDesignerLowerThird } from "../utils/designerLowerThird";
 import { showsPresentationText } from "../../shared/displayText";
 import DisplayTextControls from "./DisplayTextControls";
 import ProgramDisplayMenu from "./ProgramDisplayMenu";
+import { useSourceNotices } from "../store/sourceNotices";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resizeCanvas, useCanvasRenderer } from "../hooks/useCanvasRenderer";
 import { drawSceneTransition } from "../utils/transitions";
@@ -43,6 +44,8 @@ type SourceMedia = {
   signature: string;
   type: Source["type"];
   videoEl?: HTMLVideoElement;
+  retainedFrame?: VideoFrame;
+  retainedAt?: number;
   canvas?: HTMLCanvasElement;
   imageEl?: HTMLImageElement;
   audioEl?: HTMLAudioElement;
@@ -91,6 +94,8 @@ const supportsProgramAudio = (source: Source) =>
 const sourceMeterId = (sourceId: string) => sourceId.replace(/^program:/, "");
 
 const cleanupSourceMedia = (sourceId: string, entry: SourceMedia) => {
+  entry.retainedFrame?.close();
+  entry.retainedFrame = undefined;
   stopMediaStream(entry.stream ?? null);
   entry.videoEl?.pause();
   entry.audioEl?.pause();
@@ -180,7 +185,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   const [previewSize, setPreviewSize] = useState({ width: 1, height: 1 });
   const [isMultiviewOpen, setIsMultiviewOpen] = useState(false);
   const dismissedNotices = useRef(new WeakMap<SourceMedia, string>());
-  const [, refreshNotices] = useState(0);
+  const [noticeRevision, refreshNotices] = useState(0);
   const [mediaRevision, setMediaRevision] = useState(0);
   const [lowerThirdAssetsRevision, setLowerThirdAssetsRevision] = useState(0);
   const blankScreens = useAppStore(state => state.blankScreens);
@@ -475,6 +480,10 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
         try {
           const stream = await getCameraStream(source.data.deviceId, captureFps, programSize.width, programSize.height);
           entry.stream = stream;
+          stream.getVideoTracks().forEach(track => track.addEventListener("ended", () => {
+            entry.error = "Camera disconnected. Reconnect the camera and retry capture.";
+            setMediaRevision(revision => revision + 1);
+          }, { once: true }));
           video.srcObject = stream;
           await video.play();
         } catch (error) {
@@ -893,7 +902,26 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     if (!drawable) {
       return;
     }
-    if (drawable instanceof HTMLVideoElement && (drawable.readyState < 2 || !drawable.videoWidth)) return;
+    if (drawable instanceof HTMLVideoElement && media) {
+      if (drawable.readyState < 2 || !drawable.videoWidth || media.error) {
+        if (!media.retainedFrame) return;
+        drawable = media.retainedFrame;
+      } else if (typeof VideoFrame !== "undefined") {
+        // Hold one decoded surface per shared source. A buffering camera must
+        // not stop the entire compositor clock, including text and transitions.
+        const presented = drawable.getVideoPlaybackQuality().totalVideoFrames;
+        if (media.retainedAt !== presented) {
+          media.retainedAt = presented;
+          try {
+            const frame = new VideoFrame(drawable);
+            media.retainedFrame?.close();
+            media.retainedFrame = frame;
+          } catch {
+            // Cross-origin or temporarily unavailable frames may not be cloned.
+          }
+        }
+      }
+    }
     if (drawable instanceof HTMLImageElement && (!drawable.complete || !drawable.naturalWidth)) return;
 
     ctx.save();
@@ -906,12 +934,12 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       ? drawable.videoWidth
       : drawable instanceof HTMLImageElement
         ? drawable.naturalWidth
-        : "width" in drawable ? drawable.width : 0;
+        : "displayWidth" in drawable ? drawable.displayWidth : "width" in drawable ? drawable.width : 0;
     const intrinsicHeight = drawable instanceof HTMLVideoElement
       ? drawable.videoHeight
       : drawable instanceof HTMLImageElement
         ? drawable.naturalHeight
-        : "height" in drawable ? drawable.height : 0;
+        : "displayHeight" in drawable ? drawable.displayHeight : "height" in drawable ? drawable.height : 0;
     if (intrinsicWidth > 0 && intrinsicHeight > 0) {
       const left = clamp(crop.left, 0, 95);
       const right = clamp(crop.right, 0, 95 - left);
@@ -1241,7 +1269,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       const media = sourceMediaRef.current.get(id);
       const matches = !media || media.signature === getSignature(source);
       const drawable = matches && (source.type === "browser" ? browserFramesRef.current.has(id) : sourceMediaHasFrame(source, media));
-      if (drawable) hasMediaFrame = true;
+      if (drawable || (matches && media?.retainedFrame)) hasMediaFrame = true;
       if (!drawable && !(matches && media?.error)) ready = false;
       if (!matches) matchingMedia = false;
     }
@@ -1635,25 +1663,33 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   if (!incomingReadiness.hasPicture) preparationMessage = "Waiting for a picture from the selected scene. Program is holding the last picture.";
   else if (!incomingReadiness.ready) preparationMessage = "A source is preparing or buffering. Other live sources continue playing.";
 
+  useEffect(() => {
+    const seen = new Set<SourceMedia>();
+    const notices = Array.from(sourceMediaRef.current).flatMap(([id, media]) => {
+      const message = media.error || media.audioWarning;
+      if (!message || seen.has(media) || dismissedNotices.current.get(media) === message) return [];
+      seen.add(media);
+      return [{
+        id, name: allSources[id]?.name ?? "Source", message,
+        retry: () => {
+          if (sourceMediaRef.current.get(id) !== media) return;
+          for (const [key, entry] of sourceMediaRef.current) if (entry === media) sourceMediaRef.current.delete(key);
+          cleanupSourceMedia(id, media);
+          setMediaRevision(revision => revision + 1);
+        },
+        dismiss: () => {
+          dismissedNotices.current.set(media, message);
+          refreshNotices(revision => revision + 1);
+        }
+      }];
+    });
+    useSourceNotices.setState({ notices, preparation: preparationMessage });
+  }, [mediaRevision, noticeRevision, allSources, activeSourceIds, preparationMessage]);
+  useEffect(() => () => useSourceNotices.setState({ notices: [], preparation: undefined }), []);
+
   return (
     <section className="display-workspace" aria-label="Preview and Program displays">
       <div className="display-controls-row"><DisplayTextControls /></div>
-      {preparationMessage && <p role="status" className="field-help">{preparationMessage}</p>}
-      {Array.from(sourceMediaRef.current.entries()).filter(([, media], index, entries) => (media.error || media.audioWarning) && dismissedNotices.current.get(media) !== (media.error || media.audioWarning) && entries.findIndex(([, entry]) => entry === media) === index).map(([id, media]) => (
-        <div key={id} role="alert" className="field-help source-notice">
-          <span><strong>{allSources[id]?.name ?? "Source"}</strong> {media.error || media.audioWarning}</span>
-          <button onClick={() => {
-            for (const [key, entry] of sourceMediaRef.current) if (entry === media) sourceMediaRef.current.delete(key);
-            cleanupSourceMedia(id, media);
-            setMediaRevision((revision) => revision + 1);
-          }}>Retry capture</button>
-          <button type="button" className="dismiss-source-notice" onClick={() => {
-            const message = media.error || media.audioWarning;
-            if (message) dismissedNotices.current.set(media, message);
-            refreshNotices(revision => revision + 1);
-          }}>Dismiss</button>
-        </div>
-      ))}
       <div className="preview-program">
         <div className="pane preview-pane">
           <div className="pane-header">

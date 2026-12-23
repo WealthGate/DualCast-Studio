@@ -27,10 +27,12 @@ export const createProgramVideoEncoder = async (source: HTMLCanvasElement, fps: 
   }, error: error => {if(active) fail(error);} });
   encoder.configure(selected);
   const due = createFrameCadence(fps);
+  // Absorb up to 100 ms of encoder jitter before applying backpressure.
+  const maxPending = Math.max(2, Math.ceil(fps / 10));
   return {
     requestKeyFrame:()=>{forceKey=true;},
     draw:(now:number)=>{
-      if(!active || encoder.state!=="configured" || !due(now) || encoder.encodeQueueSize>=2)return;
+      if(!active || encoder.state!=="configured" || !due(now) || encoder.encodeQueueSize>=maxPending)return;
       const needsScaling = source.width !== size.width || source.height !== size.height;
       if (needsScaling) context.drawImage(source, 0, 0, size.width, size.height);
       // Projection windows have separate performance time origins. Use the shared

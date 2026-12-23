@@ -26,8 +26,7 @@ import {
 } from "../../src/shared/types";
 import { buildRecoverableRtmpOutputArgs } from "../../src/shared/streamingOutputs";
 import { isValidRtmpUrl } from "../../src/shared/streamingValidation";
-import { createMediaInputQueue } from "./mediaInputQueue";
-import { resolutionSize } from "../../src/shared/recording";
+import { createMediaInputQueue, LIVE_INPUT_TIMEOUT_MS } from "./mediaInputQueue";
 import { streamingProfile } from "../../src/shared/streamingProfile";
 
 type StatusPublisher = (payload: StreamStatusPayload) => void;
@@ -68,7 +67,7 @@ let logStream: fs.WriteStream | null = null;
 let cachedHeader: Buffer | null = null;
 let vaapiDevice: string | null = null;
 let restartRequired = false;
-let reduceLoad = false;
+let congested = false;
 
 const resolveVaapiDevice = () => {
   if (process.platform !== "linux") {
@@ -305,7 +304,7 @@ const publishAggregateStatus = () => {
   const stats = entries.find((entry) => entry.status === "live")?.stats ?? entries[0].stats ?? null;
 
   currentStatus = {
-    reduceLoad,
+    congested,
     restartRequired,
     status,
     message,
@@ -326,10 +325,10 @@ const publishAggregateStatus = () => {
   statusPublisher?.(currentStatus);
 };
 
-const requestFreshInput = (reason: string, lowerBandwidth = false) => {
+const requestFreshInput = (reason: string, deliveryBlocked = false) => {
   if (stopRequested || restartRequired || lastStartPayload?.autoRecover !== true) return false;
   restartRequired = true;
-  reduceLoad = lowerBandwidth;
+  congested = deliveryBlocked;
   runtimes.forEach(runtime => {
     const child = runtime.process; runtime.process = null;
     clearTimeout(runtime.startupTimer); runtime.inputQueue?.stop(); runtime.inputController?.abort();
@@ -381,6 +380,11 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
   }, STARTUP_TIMEOUT_MS);
   runtime.inputQueue?.stop();
   const write = (data: Buffer) => writeToInput(process.stdin, data, () => runtime.steadySince, controller.signal);
+  const profile = streamingProfile(lastStartPayload.preset, lastStartPayload.resolution, lastStartPayload.fps);
+  // Allow a high-motion passthrough burst without exceeding a per-output memory cap.
+  const inputByteLimit = Math.min(96 * 1024 * 1024, Math.max(24 * 1024 * 1024,
+    Math.ceil(profile.videoBitsPerSecond / 8 * (LIVE_INPUT_TIMEOUT_MS / 1000 + 2))));
+  writeStreamLog(runtime.destination.name, "Requested " + profile.width + "x" + profile.height + " at " + lastStartPayload.fps + " fps, " + profile.videoBitsPerSecond / 1000 + " kbps video.");
   runtime.inputQueue = createMediaInputQueue(async chunk => {
     if (runtime.process !== process) return;
     if (runtime.needsHeader && cachedHeader) {
@@ -398,7 +402,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
     process.kill("SIGINT");
     writeStreamLog(runtime.destination.name, error.message);
     publishAggregateStatus();
-  }, Math.max(4 * 1024 * 1024, resolutionSize(lastStartPayload.resolution).width * resolutionSize(lastStartPayload.resolution).height / (1920 * 1080) * 4 * 1024 * 1024), { timeoutMs: STARTUP_TIMEOUT_MS, liveSince: () => runtime.steadySince });
+  }, inputByteLimit, { timeoutMs: STARTUP_TIMEOUT_MS, liveSince: () => runtime.steadySince });
   // A failed write also emits an asynchronous stream error, even when the
   // write callback handles it. Keep this listener through process shutdown.
   process.stdin.on("error", (error: Error) => {
@@ -514,7 +518,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
       return;
     }
     // A saturated RTMP socket can close before the queued write timeout
-    // fires. Once delivery was established, use the same lower-load restart
+    // fires. Once delivery was established, use the same recovery path
     // as the backpressure path, regardless of which callback arrives first.
     const lostLiveOutput = runtime.steadySince !== null;
     if (!/unauthorized|forbidden|invalid.*(?:key|token)|authentication|permission denied/i.test(runtime.lastError)
@@ -612,7 +616,7 @@ export const startStreaming = async (payload: StreamStartPayload): Promise<Strea
 
   stopRequested = false;
   restartRequired = false;
-  reduceLoad = false;
+  congested = false;
   startedAt = null;
   cachedHeader = null;
   sessionLogPath = createSessionLogPath();
@@ -654,9 +658,9 @@ const writeToInput = (input: Writable, data: Buffer, liveSince: () => number | n
   const cancel = () => { const error = new Error("Streaming stopped."); input.destroy(); finish(error); };
   const monitor = () => {
     const steady = liveSince();
-    const remaining = (steady === null ? STARTUP_TIMEOUT_MS : 1500) - (Date.now() - Math.max(began, steady ?? 0));
+    const remaining = (steady === null ? STARTUP_TIMEOUT_MS : LIVE_INPUT_TIMEOUT_MS) - (Date.now() - Math.max(began, steady ?? 0));
     if (remaining > 0) { timeout = setTimeout(monitor, Math.min(250, remaining)); timeout.unref(); return; }
-    const error = new Error(steady === null ? "Stream encoder startup stalled. Try another encoder or check the stream connection." : "Stream encoder input stalled. Lower streaming quality or reduce destinations and restart.");
+    const error = new Error(steady === null ? "Stream encoder startup stalled. Try another encoder or check the stream connection." : "Stream encoder input stalled for six seconds. Check the upload connection and encoder load.");
     input.destroy(error);
     finish(error);
   };

@@ -14,8 +14,24 @@ describe("destination input queues", () => {
     await Promise.resolve(); vi.setSystemTime(Date.now()+4000);
     liveSince=Date.now(); release(); await queue.drain();
     expect(write).toHaveBeenCalledTimes(12); expect(fail).not.toHaveBeenCalled();
-    queue.enqueue(Buffer.from([13])); vi.setSystemTime(Date.now()+1600); await queue.drain();
+    queue.enqueue(Buffer.from([13])); vi.setSystemTime(Date.now()+6100); await queue.drain();
     expect(fail).toHaveBeenCalledOnce();
+  });
+
+  it("delivers every chunk in order after a transient blocked live write", async () => {
+    vi.useFakeTimers();
+    const fail = vi.fn(), delivered: number[] = [];
+    const queue = createMediaInputQueue(async data => {
+      if (!data[0]) await new Promise(resolve => setTimeout(resolve, 4500));
+      delivered.push(data[0]);
+    }, fail);
+    for (let i = 0; i < 20; i++) {
+      queue.enqueue(Buffer.from([i]));
+      await vi.advanceTimersByTimeAsync(250);
+    }
+    await queue.drain();
+    expect(delivered).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    expect(fail).not.toHaveBeenCalled();
   });
 
   it("bounds startup queues instead of permitting unlimited buffering", async () => {
@@ -39,7 +55,7 @@ describe("destination input queues", () => {
     const fail = vi.fn();
     const write = vi.fn(async () => {});
     const queue = createMediaInputQueue(write, fail);
-    for (let i = 0; i < 10; i++) queue.enqueue(Buffer.alloc(1));
+    for (let i = 0; i < 30; i++) queue.enqueue(Buffer.alloc(1));
     await queue.drain();
     expect(fail).toHaveBeenCalledOnce();
     expect(write).not.toHaveBeenCalled();
@@ -52,7 +68,7 @@ describe("destination input queues", () => {
     const write = vi.fn(async () => {}), fail = vi.fn();
     const queue = createMediaInputQueue(write, fail);
     queue.enqueue(Buffer.from([1]));
-    vi.setSystemTime(Date.now() + 1600);
+    vi.setSystemTime(Date.now() + 6100);
     await queue.drain();
     expect(write).not.toHaveBeenCalled();
     expect(fail.mock.calls[0][0].message).toContain("behind live");

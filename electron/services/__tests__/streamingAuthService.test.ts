@@ -43,7 +43,7 @@ describe("YouTube streaming permissions", () => {
   it("automatically reconnects once after a broadcast permission rejection", async () => {
     const request = vi.fn()
       .mockResolvedValueOnce(json({ access_token: "access" }))
-      .mockResolvedValueOnce(json({ email: "owner@example.com" }))
+      .mockResolvedValueOnce(json({ items: [{ snippet: { title: "Grace & Light TV" } }] }))
       .mockResolvedValueOnce(json({ error: { message: "Insufficient Permission", errors: [{ reason: "insufficientPermissions" }] } }, 403));
     vi.stubGlobal("fetch", request);
     await authorizeStreaming(payload);
@@ -55,7 +55,7 @@ describe("YouTube streaming permissions", () => {
   it("explains channel activation without repeating sign-in", async () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(json({ access_token: "access" }))
-      .mockResolvedValueOnce(json({ email: "owner@example.com" }))
+      .mockResolvedValueOnce(json({ items: [{ snippet: { title: "Grace & Light TV" } }] }))
       .mockResolvedValueOnce(json({ error: { errors: [{ reason: "liveStreamingNotEnabled" }] } }, 403)));
     const result = await authorizeStreaming(payload);
     expect(result.ok).toBe(false);
@@ -66,11 +66,11 @@ describe("YouTube streaming permissions", () => {
   it("creates and binds a broadcast and automatically returns the stream endpoint", async () => {
     vi.stubGlobal("fetch", vi.fn()
       .mockResolvedValueOnce(json({ access_token: "access", scope }))
-      .mockResolvedValueOnce(json({ email: "owner@example.com" }))
+      .mockResolvedValueOnce(json({ items: [{ snippet: { title: "Grace & Light TV" } }] }))
       .mockResolvedValueOnce(json({ id: "broadcast" }))
       .mockResolvedValueOnce(json({ id: "stream", cdn: { ingestionInfo: { rtmpsIngestionAddress: "rtmps://example.test/live", streamName: "key" } } }))
       .mockResolvedValueOnce(json({ id: "broadcast" })));
-    expect(await authorizeStreaming(payload)).toMatchObject({ ok: true, broadcastId: "broadcast", rtmpUrl: "rtmps://example.test/live", streamKey: "key" });
+    expect(await authorizeStreaming(payload)).toMatchObject({ ok: true, account: "Grace & Light TV", broadcastId: "broadcast", rtmpUrl: "rtmps://example.test/live", streamKey: "key" });
     expect(mocks.openExternal).not.toHaveBeenCalled();
   });
   it("distinguishes incoming video from a published broadcast and explains unlisted visibility", async () => {
@@ -88,6 +88,15 @@ describe("YouTube streaming permissions", () => {
     expect(await getYouTubeBroadcastStatus("broadcast")).toMatchObject({ ok: false });
     expect(mocks.openExternal).not.toHaveBeenCalled();
     await expect(openYouTubeBroadcast("https://invalid.test")).rejects.toThrow("Invalid");
+  });
+  it("resolves the owning channel for saved broadcasts without creating another one", async () => {
+    mocks.getStoredProviderToken.mockReturnValue({ accessToken: "access", expiresAt: Date.now()+60000 });
+    const request = vi.fn()
+      .mockResolvedValueOnce(json({ items: [{ snippet: { channelId: "UC123" } }] }))
+      .mockResolvedValueOnce(json({ items: [{ id: "UC123", snippet: { title: "Grace & Light TV" } }] }));
+    vi.stubGlobal("fetch", request);
+    expect((await getYouTubeBroadcastStatus("broadcast")).channelTitle).toBe("Grace & Light TV");
+    expect(request.mock.calls[1][0]).toContain("channels?part=snippet&id=UC123");
   });
   it("reports completed broadcasts rather than treating encoder output as live", async () => {
     mocks.getStoredProviderToken.mockReturnValue({ accessToken: "access", expiresAt: Date.now()+60000 });

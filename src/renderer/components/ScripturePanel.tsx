@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { LowerThirdAnimation, ScriptureFetchResult, ScriptureLibraryCatalog, ScriptureLibrarySummary, Source, SourceRect } from "../../shared/types";
 import { useAppStore } from "../store/useAppStore";
+import { parseScriptureInput, ScriptureStep } from "../utils/scriptureReference";
 import { standardBibleBooks } from "../utils/bibleBooks";
 import { createScriptureSlides } from "../utils/presentationSlides";
 import { adjacentScriptureVerse, scriptureVerseOptions } from "../utils/scriptureNavigation";
@@ -44,7 +45,7 @@ const ScripturePanel: React.FC = () => {
     persistStudioState,
     scriptureCueRequest
   } = useAppStore();
-  const [reference, setReference] = useState("John 3:16");
+  const [reference, setReference] = useState("");
   const [verseText, setVerseText] = useState("");
   const [resolvedReference, setResolvedReference] = useState("");
   const [translation, setTranslation] = useState<string | undefined>();
@@ -60,7 +61,8 @@ const ScripturePanel: React.FC = () => {
   const [selectedChapter, setSelectedChapter] = useState(3);
   const [startVerse, setStartVerse] = useState(16);
   const [endVerse, setEndVerse] = useState(16);
-  const [jumpVerse, setJumpVerse] = useState("16");
+  const [step, setStep] = useState<ScriptureStep>("book");
+  const referenceInput = useRef<HTMLInputElement>(null);
   const [splitMode, setSplitMode] = useState<"passage" | "verse" | "lines">("verse");
   const [linesPerSlide, setLinesPerSlide] = useState(2);
   const [libraryUrl, setLibraryUrl] = useState("");
@@ -76,7 +78,7 @@ const ScripturePanel: React.FC = () => {
     const position = scriptureCueRequest.reference.match(/^(.+) (\d+):(\d+)(?:-(\d+))?$/);
     if (position) {
       setSelectedBook(position[1]); setSelectedChapter(Number(position[2]));
-      setStartVerse(Number(position[3])); setEndVerse(Number(position[4] ?? position[3])); setJumpVerse(position[3]);
+      setStartVerse(Number(position[3])); setEndVerse(Number(position[4] ?? position[3])); setStep("verse");
     }
     setMessage(scriptureCueRequest.live ? "Scripture is live." : "Scripture is in Preview. Press TAKE to send it live.");
   }, [scriptureCueRequest]);
@@ -115,7 +117,7 @@ const ScripturePanel: React.FC = () => {
           setSelectedBook(firstBook.name);
           setSelectedChapter(firstBook.chapters[0]?.number ?? 1);
           setStartVerse(firstBook.chapters[0]?.verses[0] ?? 1);
-          setJumpVerse(String(firstBook.chapters[0]?.verses[0] ?? 1));
+          setReference(""); setStep("book");
         }
       })
       .catch(() => active && setCatalog(null));
@@ -137,7 +139,7 @@ const ScripturePanel: React.FC = () => {
 
   useEffect(() => {
     const firstVerse = verseOptions[0] ?? 1;
-    if (!verseOptions.includes(startVerse)) { setStartVerse(firstVerse); setJumpVerse(String(firstVerse)); }
+    if (!verseOptions.includes(startVerse)) { setStartVerse(firstVerse); }
   }, [selectedBook, selectedChapter, catalog, startVerse]);
   useEffect(() => {
     if (endVerse < startVerse || !verseOptions.includes(endVerse)) setEndVerse(startVerse);
@@ -156,14 +158,14 @@ const ScripturePanel: React.FC = () => {
         ? await window.dualcast.fetchScripture({ reference: query })
         : await window.dualcast.lookupScriptureLibrary({ libraryId: scriptureSource, reference: query });
       if (version !== requestVersion.current || generation !== useAppStore.getState().presentationGeneration) return;
-      setReference(query);
+      setReference(query.replace(":", " "));
       const position = query.match(/^(.+) (\d+):(\d+)(?:-(\d+))?$/);
       if (position) {
         setSelectedBook(position[1]);
         setSelectedChapter(Number(position[2]));
         setStartVerse(Number(position[3]));
         setEndVerse(Number(position[4] ?? position[3]));
-        setJumpVerse(position[3]);
+        setStep("verse");
       }
       setVerseText(result.text);
       setResolvedReference(result.reference);
@@ -183,13 +185,27 @@ const ScripturePanel: React.FC = () => {
     }
   };
 
-  const jumpToVerse = async () => {
-    const verse = Number(jumpVerse);
-    if (!Number.isInteger(verse) || !verseOptions.includes(verse)) {
-      setMessage("Enter an available verse number in the current chapter.");
-      return;
+  const parsed = parseScriptureInput(reference, navigatorBooks);
+  const validSelection = Boolean(parsed && parsed.book === selectedBook && parsed.chapter === selectedChapter
+    && chapterOptions.includes(selectedChapter) && parsed.verse === startVerse && parsed.end === endVerse
+    && verseOptions.includes(startVerse) && verseOptions.includes(endVerse) && endVerse >= startVerse);
+
+  const typeReference = (value: string) => {
+    setReference(value);
+    const selection = parseScriptureInput(value, navigatorBooks);
+    setStep(selection?.step ?? "book");
+    if (!selection) return;
+    setSelectedBook(selection.book);
+    if (selection.chapter !== undefined) setSelectedChapter(selection.chapter);
+    if (selection.verse !== undefined) {
+      setStartVerse(selection.verse);
+      setEndVerse(selection.end ?? selection.verse);
     }
-    await fetchVerse(`${selectedBook} ${selectedChapter}:${verse}`, true);
+  };
+
+  const choose = (value: string) => {
+    typeReference(value);
+    referenceInput.current?.focus({ preventScroll: true });
   };
 
   const navigateVerse = async (direction: -1 | 1) => {
@@ -198,7 +214,7 @@ const ScripturePanel: React.FC = () => {
     await fetchVerse(`${selectedBook} ${selectedChapter}:${adjacent}`, true);
   };
 
-  const showSelectedVerses = () => fetchVerse(`${selectedBook} ${selectedChapter}:${startVerse}${endVerse > startVerse ? `-${endVerse}` : ""}`, true);
+  const showSelectedVerses = () => validSelection && fetchVerse(`${selectedBook} ${selectedChapter}:${startVerse}${endVerse > startVerse ? `-${endVerse}` : ""}`, true);
 
   const scheduleScripture = async (query: string, displayed = false) => {
     const result: ScriptureFetchResult = displayed || (resolvedReference === query && verseText.trim())
@@ -379,6 +395,19 @@ const ScripturePanel: React.FC = () => {
   return (
     <section className="panel scripture-panel">
       <div className="panel-header"><h2>Scripture</h2><span className="tag">Online + Offline</span></div>
+      <label className="field" htmlFor="scriptureReference">
+        <span>Type a reference</span>
+        <input ref={referenceInput} id="scriptureReference" aria-label="Type a reference" readOnly={loading}
+          autoComplete="off" spellCheck={false} placeholder="John 3 16" value={reference}
+          onChange={event => typeReference(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              if (!event.repeat) void showSelectedVerses();
+            }
+          }} />
+        <span className="field-help">Separate book, chapter and verse with spaces. Use 16-18 for a range.</span>
+      </label>
       <div className="field">
         <label htmlFor="scriptureSource">Scripture Source</label>
         <select id="scriptureSource" disabled={loading} value={scriptureSource} onChange={(event) => void updateSettings({ scriptureSourceId: event.target.value }).catch(error => setMessage(String(error)))}>
@@ -390,84 +419,64 @@ const ScripturePanel: React.FC = () => {
         </select>
         {selectedLibrary ? <span className="field-help">Stored offline on this computer. {selectedLibrary.passageCount.toLocaleString()} passages.</span> : null}
       </div>
-      <div
-        className="scripture-reference-picker"
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing && !(event.target instanceof HTMLButtonElement)) {
-            event.preventDefault();
-            if (!event.repeat) void showSelectedVerses();
-          }
-        }}
-      >
-        <div className="field-grid scripture-reference-grid">
-          <label className="field">
-            <span>Book</span>
-            <select aria-label="Bible book" disabled={loading} value={selectedBook} onChange={(event) => { setSelectedBook(event.target.value); setSelectedChapter(1); setStartVerse(1); setEndVerse(1); setJumpVerse("1"); }}>
-              {navigatorBooks.map((book) => <option key={book.name} value={book.name}>{book.name}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>Chapter</span>
-            <select aria-label="Bible chapter" disabled={loading} value={selectedChapter} onChange={(event) => { setSelectedChapter(Number(event.target.value)); setStartVerse(1); setEndVerse(1); setJumpVerse("1"); }}>
-              {chapterOptions.map((chapter) => <option key={chapter} value={chapter}>{chapter}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>Verse</span>
-            <select aria-label="Bible verse" disabled={loading || !verseOptions.length} value={startVerse} onChange={event => { const verse = Number(event.target.value); setStartVerse(verse); setEndVerse(verse); setJumpVerse(String(verse)); }}>
-              {verseOptions.map(verse => <option key={verse} value={verse}>{verse}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>Through verse</span>
-            <select aria-label="Through verse" disabled={loading || !verseOptions.length} value={endVerse} onChange={event => setEndVerse(Number(event.target.value))}>
-              {verseOptions.filter(verse => verse >= startVerse).map(verse => <option key={verse} value={verse}>{verse}</option>)}
-            </select>
-          </label>
-          <label className="field">
-            <span>Jump to verse</span>
-            <input aria-label="Jump to verse" type="number" min={verseOptions[0]} max={verseOptions[verseOptions.length - 1]} step={1}
-              disabled={loading} value={jumpVerse} onChange={event => setJumpVerse(event.target.value)} onKeyDown={event => {
-                if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) void jumpToVerse(); }
-              }} />
-            <button type="button" className="btn btn-outline" disabled={loading} onClick={() => void jumpToVerse()}>Jump live</button>
-          </label>
+      <div className="scripture-reference-picker">
+        <div className="scripture-steps" role="group" aria-label="Reference section">
+          <button aria-pressed={step === "book"} onClick={() => setStep("book")}>{parsed?.book ?? "Book"}</button>
+          <button aria-pressed={step === "chapter"} disabled={!parsed} onClick={() => setStep("chapter")}>Chapter {parsed?.chapter}</button>
+          <button aria-pressed={step === "verse"} disabled={!parsed?.chapter || !chapterOptions.includes(parsed.chapter)}
+            onClick={() => setStep("verse")}>Verse {parsed?.verse}</button>
         </div>
-        <div className="scripture-verse-grid" aria-label="Choose a verse to show live">
-          {verseOptions.map(verse => <button key={verse} type="button" disabled={loading}
-            aria-label={`${selectedBook} ${selectedChapter}:${verse}`} aria-pressed={verse === startVerse}
-            title="Double-click or press Enter to show this verse live"
-            onClick={() => { setStartVerse(verse); setEndVerse(verse); setJumpVerse(String(verse)); }}
-            onDoubleClick={() => void fetchVerse(`${selectedBook} ${selectedChapter}:${verse}`, true)}
-            onKeyDown={e => { if (e.key === "Enter" && !e.repeat) { e.preventDefault(); void fetchVerse(`${selectedBook} ${selectedChapter}:${verse}`, true); } }}>{verse}</button>)}
-        </div>
+        {step === "book" && (
+          <div className="scripture-verse-grid scripture-book-grid" role="group" aria-label="Bible books">
+            {navigatorBooks.map(book => (
+              <button key={book.name} disabled={loading} aria-pressed={book.name === parsed?.book}
+                onClick={() => choose(book.name + " ")}>{book.name}</button>
+            ))}
+          </div>
+        )}
+        {step === "chapter" && (
+          <div key={selectedBook} className="scripture-verse-grid" role="group" aria-label="Bible chapters">
+            {chapterOptions.map(chapter => (
+              <button key={chapter} disabled={loading} aria-pressed={chapter === parsed?.chapter}
+                onClick={() => choose(selectedBook + " " + chapter + " ")}>{chapter}</button>
+            ))}
+          </div>
+        )}
+        {step === "verse" && parsed?.chapter && chapterOptions.includes(parsed.chapter) ? (
+          <div key={selectedBook + selectedChapter} className="scripture-verse-grid" role="group" aria-label="Bible verses">
+            {verseOptions.map(verse => <button key={verse} type="button" disabled={loading}
+              aria-label={selectedBook + " " + selectedChapter + ":" + verse}
+              aria-pressed={validSelection && verse >= startVerse && verse <= endVerse}
+              title="Click to select, Shift-click to extend a range, double-click to show live"
+              onClick={event => choose(selectedBook + " " + selectedChapter + " " +
+                (event.shiftKey && validSelection && verse > startVerse ? startVerse + "-" + verse : verse))}
+              onDoubleClick={() => void fetchVerse(selectedBook + " " + selectedChapter + ":" + verse, true)}
+              onKeyDown={event => {
+                if (event.key === "Enter" && !event.repeat) {
+                  event.preventDefault();
+                  void fetchVerse(selectedBook + " " + selectedChapter + ":" + verse, true);
+                }
+              }}>{verse}</button>)}
+          </div>
+        ) : null}
+        {reference.trim() && !validSelection && (
+          <span className="field-help" role="status">{!parsed ? "Choose a book or type more of its name."
+            : !parsed.chapter || !chapterOptions.includes(parsed.chapter) ? "Choose an available chapter." : "Choose an available verse or range."}</span>
+        )}
         <div className="scripture-action-grid">
-          <button className="btn btn-primary" onClick={() => void showSelectedVerses()} disabled={loading || !verseOptions.length}>
+          <button className="btn btn-primary" onClick={() => void showSelectedVerses()} disabled={loading || !validSelection}>
             {loading ? "Working..." : "Show Live (Enter)"}
           </button>
           <button className="btn btn-outline" disabled={loading} onClick={() => {
             void hideScripture().then(() => setMessage("Scripture hidden from Preview, Program and connected viewing outputs."), error => setMessage(String(error)));
           }}>Hide Scripture</button>
-          <button className="btn btn-outline" onClick={() => void navigateVerse(-1)} disabled={loading || startVerse <= verseOptions[0]}>Previous Verse</button>
-          <button className="btn btn-outline" onClick={() => void navigateVerse(1)} disabled={loading || startVerse >= verseOptions[verseOptions.length - 1]}>Next Verse</button>
+          <button className="btn btn-outline" onClick={() => void navigateVerse(-1)} disabled={loading || !validSelection || startVerse <= verseOptions[0]}>Previous Verse</button>
+          <button className="btn btn-outline" onClick={() => void navigateVerse(1)} disabled={loading || !validSelection || endVerse >= verseOptions[verseOptions.length - 1]}>Next Verse</button>
           <button className="btn btn-primary" onClick={() => void sendToLowerThird()} disabled={loading || !verseText.trim()}>Create Slides in Preview</button>
           <button className="btn btn-outline" onClick={() => void savePassageOffline()} disabled={loading || !verseText.trim()}>Save Passage Offline</button>
-          <AddToScheduleButton label="selected Scripture" disabled={loading || !verseOptions.length} getItem={() => scheduleScripture(`${selectedBook} ${selectedChapter}:${startVerse}${endVerse > startVerse ? `-${endVerse}` : ""}`)} />
+          <AddToScheduleButton label="selected Scripture" disabled={loading || !validSelection} getItem={() => scheduleScripture(`${selectedBook} ${selectedChapter}:${startVerse}${endVerse > startVerse ? `-${endVerse}` : ""}`)} />
         </div>
       </div>
-      <details className="scripture-direct-reference">
-        <summary>Type a reference instead</summary>
-        <div className="field-row">
-          <input id="scriptureReference" disabled={loading} value={reference} onChange={(event) => setReference(event.target.value)} onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              if (!event.repeat) void fetchVerse(reference, true);
-            }
-          }} placeholder="John 3:16-18" />
-          <button className="btn btn-outline" onClick={() => void fetchVerse(reference, true)} disabled={loading || !reference.trim()}>Show Live (Enter)</button>
-          <AddToScheduleButton label="typed Scripture reference" disabled={loading || !reference.trim()} getItem={() => scheduleScripture(reference.trim())} />
-        </div>
-      </details>
       <div className="field"><label htmlFor="resolvedReference">Displayed Reference</label><input id="resolvedReference" value={resolvedReference} onChange={(event) => setResolvedReference(event.target.value)} placeholder="Reference appears with the verse" /></div>
       <div className="field"><label htmlFor="scriptureText">Verse Text</label><textarea id="scriptureText" className="scripture-text" value={verseText}
         onChange={(event) => { setVerseText(event.target.value); setLoadedVerses([]); }}

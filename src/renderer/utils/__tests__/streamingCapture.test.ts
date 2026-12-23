@@ -22,7 +22,7 @@ describe("streaming capture", () => {
     const source = { width: 1920, height: 1080 } as HTMLCanvasElement;
     const capture = createStreamingCapture(source, "medium", 60), start = performance.now();
     for(let i=1;i<=10;i++) publishCanvasFrame(source, start+i*1000/60);
-    expect(writer.write).toHaveBeenCalledTimes(3);
+    expect(writer.write).toHaveBeenCalledTimes(6);
     expect(capture.stats.busyDrops).toBeGreaterThan(0);
     pending.splice(0).forEach(resolve => resolve());
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();

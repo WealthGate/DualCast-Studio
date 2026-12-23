@@ -30,21 +30,21 @@ module.exports = async function verifyStreamCaptureErrors(rootPath, autoRecover 
     if(!(await controller.startStream(destinations)).ok)throw Error('Hook did not start');
     if(autoRecover){
       const first=recorder;
-      notify({status:'reconnecting',restartRequired:true,reduceLoad:true,message:'Simulated repeated output congestion'});
+      notify({status:'reconnecting',restartRequired:true,congested:true,message:'Simulated repeated output congestion'});
       await wait(2100);
       if(starts!==2||recorder===first||recorder.state!=='recording')throw Error('Fresh capture did not reconnect automatically: '+starts);
-      if(payloads[1].resolution!=='720p'||payloads[1].preset!=='low')throw Error('Output congestion did not immediately lower bandwidth');
+      if(payloads[1].resolution!=='1080p'||payloads[1].preset!==payloads[0].preset)throw Error('Recovery changed the selected video profile');
       if(payloads[1].fps!==30||payloads[1].audioBitrate!==previous.settings.streamAudioBitrate)throw Error('First recovery changed audio quality or used the wrong frame rate');
       notify({status:'live',startedAt:Date.now(),lastError:null});await wait(50);
       notify({status:'reconnecting',restartRequired:true,message:'Second input stall'});
       await wait(3800);
-      if(starts!==3||payloads[2].resolution!=='720p'||payloads[2].preset!=='low')throw Error('Repeated stall did not reduce stream load');
-      if(payloads[2].fps!==15||payloads[2].audioBitrate!==payloads[1].audioBitrate)throw Error('Repeated congestion did not progressively reduce video load while retaining audio quality');
+      if(starts!==3||payloads[2].resolution!=='1080p'||payloads[2].preset!==payloads[0].preset)throw Error('Repeated stall changed the selected video profile');
+      if(payloads[2].fps!==30||payloads[2].audioBitrate!==payloads[1].audioBitrate)throw Error('Repeated congestion changed video cadence or audio quality');
       notify({status:'live',startedAt:Date.now(),lastError:null});await wait(50);
       notify({status:'reconnecting',restartRequired:true,message:'Third input stall'});await wait(100);
       controller.stopStream();await wait(3400);
       if(starts!==3)throw Error('Manual Stop did not cancel pending recovery');
-      return {automaticRecovery:true,freshRecorder:true,outputCongestionReducesLoad:true,repeatedStallReducesLoad:true,manualStopCancelsRetry:true};
+      return {automaticRecovery:true,freshRecorder:true,originalProfilePreserved:true,manualStopCancelsRetry:true};
     }
     recorder.onerror(new ErrorEvent('error',{error:new Error('test encoder failure')}));
     await wait(250);
