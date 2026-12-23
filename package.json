@@ -1,6 +1,6 @@
 {
   "name": "openchurch-broadcast-studio",
-  "version": "0.6.82",
+  "version": "0.6.83",
   "private": true,
   "description": "Open church production, presentation, recording, and multi-destination streaming studio",
   "author": {
@@ -72,6 +72,8 @@
   },
   "overrides": {
     "minimatch@>=7.0.0 <11.0.1": "^11.0.1",
+    "plist": "5.0.1",
+    "semver@>=7.0.0 <7.8.6": "7.8.6",
     "tar": "^8.0.5"
   },
   "build": {
