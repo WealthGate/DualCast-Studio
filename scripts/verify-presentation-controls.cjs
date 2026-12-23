@@ -97,7 +97,13 @@ async function browserVerification(root) {
     await click(panel, "Designer · Title + Content"); set(panel, '[aria-label="Designer title"]', "Presenter"); set(panel, '[aria-label="Designer content"]', "An edited card"); await wait(30);
     panel.querySelector('[aria-label="Add designer card to schedule"]').click(); await until(() => store.getState().settings.serviceSchedules[0].items.length === 3, "designer schedule add");
     window.dualcast.fetchScripture = async ({ reference }) => ({ reference, text: "<b>For God so loved the world</b>", verses: [{ reference, text: "<b>For God so loved the world</b>" }] });
-    const scripture = mount(Scripture, {}); await wait(150); scripture.querySelector('[aria-label="Add selected Scripture to schedule"]').click();
+    const scripture = mount(Scripture, {});
+    await until(() => scripture.querySelector("#scriptureReference"), "Scripture reference field");
+    const addPassage = () => scripture.querySelector('[aria-label="Add selected Scripture to schedule"]');
+    assert(addPassage().disabled, "An empty reference must not schedule a default verse");
+    set(scripture, "#scriptureReference", "John 3 16");
+    await until(() => !addPassage().disabled, "valid Scripture selection");
+    scripture.querySelector('[aria-label="Add selected Scripture to schedule"]').click();
     await until(() => store.getState().settings.serviceSchedules[0].items.length === 4, "scripture schedule add");
     assert(store.getState().programRevision === baseline && !store.getState().settings.lowerThird.programSlideId, "Direct additions preserve Program, Preview and the live presentation");
     const routed = [];

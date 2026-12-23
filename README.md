@@ -10,7 +10,7 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.83**.
+The current release is **v0.6.84**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
@@ -18,7 +18,7 @@ The current release is **v0.6.83**.
 
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
 
-## OpenChurch Broadcast Studio 0.6.83
+## OpenChurch Broadcast Studio 0.6.84
 
 - Short upload stalls have a bounded recovery window. Reconnecting keeps the selected video bitrate, resolution and frame rate. Sustained congestion or hardware overload can still interrupt delivery.
 - Sanctuary displays can recover after a missing frame acknowledgement. A buffering video can hold its last picture while the other layers continue. Look in **Sources** to retry or dismiss a disconnected input.
