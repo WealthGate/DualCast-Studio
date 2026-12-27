@@ -37,7 +37,11 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   const recoveryDestinations = useRef<StreamDestinationInput[]>([]);
   const startAgain = useRef<(destinations: StreamDestinationInput[]) => Promise<{ ok: boolean; message?: string }>>(async () => ({ ok: false }));
   const lastMedia = useRef(0);
+  const videoProgress = useRef<{ stats: { delivered: number }; frames: number; lastAt: number } | null>(null);
   const streamBegan = useRef<number | null>(null);
+  // Bound failed initial setup, but let an established broadcast survive a
+  // longer outage. Each retry owns a fresh recorder and backs off to 15 s.
+  const canRetry = () => streamBegan.current !== null || recovery.current.attempts < 5;
 
   const scheduleRetry = () => {
     if (!recovery.current.active) return;
@@ -51,7 +55,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
           // A transient capture or device startup failure during recovery
           // must not cancel every remaining attempt. Stop still wins.
           if (!/stream key|destination|unauthorized|forbidden|permission|cancelled/i.test(result.message ?? "")
-            && recovery.current.attempts < 5) {
+            && canRetry()) {
             recovery.current.attempts++;
             recovery.current.lastAt = Date.now();
             recovery.current.pending = true;
@@ -73,7 +77,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     if (stopRequestedRef.current && !recovery.current.active) return false;
     if (recovery.current.pending) return true;
     if (Date.now() - recovery.current.lastAt > 30000) recovery.current.attempts = 0;
-    if (recovery.current.attempts >= 5) return false;
+    if (!canRetry()) return false;
     recovery.current.attempts += 1; recovery.current.lastAt = Date.now();
     recovery.current.active = recovery.current.pending = true;
     recovery.current.notice = "Stream reconnected with the original video settings.";
@@ -92,13 +96,20 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   // Detect a capture that stays "recording" but silently stops emitting
   // media. Network backpressure is handled separately by the encoder.
   useEffect(() => {
+    if (status !== "live" && status !== "connecting" && status !== "reconnecting") return;
     const timer = window.setInterval(() => {
       const recorder = recorderRef.current;
       if (recorder?.state !== "recording" || stopRequestedRef.current || recovery.current.pending) return;
-      if (performance.now() - lastMedia.current > 12000) {
-        lastMedia.current = performance.now();
-        if (requestRecovery("Streaming capture stopped delivering media.")) return;
-        const message = "No media received from capture for 12 seconds. Check Program and restart streaming.";
+      const now = performance.now();
+      const video = videoProgress.current;
+      if (video && video.stats.delivered !== video.frames) {
+        video.frames = video.stats.delivered;
+        video.lastAt = now;
+      }
+      if (now - lastMedia.current > 12000 || (video && now - video.lastAt > 12000)) {
+        const reason = now - lastMedia.current > 12000 ? "No media received" : "No video frames received";
+        if (requestRecovery(`${reason} from capture for 12 seconds.`)) return;
+        const message = `${reason} from capture for 12 seconds. Check Program and restart streaming.`;
         captureErrorRef.current = message;
         setLastError(message);
         setStatusMessage(message);
@@ -107,7 +118,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
       }
     }, 2000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [status]);
 
   const clearTimer = () => {
     if (timerRef.current) {
@@ -117,6 +128,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   };
 
   const cleanupCapture = () => {
+    videoProgress.current = null;
     stopCaptureRef.current?.();
     stopCaptureRef.current = null;
     stopMediaStream(canvasStreamRef.current);
@@ -127,6 +139,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
 
   useEffect(() => {
     const unsubscribe = window.dualcast.onStreamStatus((payload) => {
+      if (stopRequestedRef.current && (payload.restartRequired || payload.status === "live")) return;
       if (payload.restartRequired) {
         if (requestRecovery(payload.message || "The stream input fell behind.")) return;
         recovery.current.active = recovery.current.pending = false;
@@ -285,7 +298,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
 
       try {
         const bitrate = profile.videoBitsPerSecond;
-        const byteLimit = Math.max(4 * 1024 * 1024, bitrate / 8 * 1.5);
+        const byteLimit = Math.min(48 * 1024 * 1024, Math.max(4 * 1024 * 1024, bitrate / 8 * 4));
         const options: MediaRecorderOptions & { videoKeyFrameIntervalDuration: number } = {
           mimeType: mimeType || undefined,
           videoBitsPerSecond: bitrate,
@@ -309,7 +322,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
           lastMedia.current = performance.now();
           pendingBytes += event.data.size;
           pendingChunks += 1;
-          if (pendingBytes > byteLimit || pendingChunks > 8) {
+          if (pendingBytes > byteLimit || pendingChunks > 16) {
             deliveryFailed = true;
             const message = "Streaming cannot keep up. Choose a lower streaming quality or fewer destinations, then restart the stream.";
             if (requestRecovery("Streaming capture delivery fell behind.")) return;
@@ -364,6 +377,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
         };
 
         lastMedia.current = performance.now();
+        videoProgress.current = { stats: capture.stats, frames: capture.stats.delivered, lastAt: lastMedia.current };
         recorder.start(250);
         startInFlightRef.current = false;
         return { ok: true };
@@ -392,8 +406,13 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   startAgain.current = startStream;
 
   const stopStream = useCallback(() => {
+    const waiting = recovery.current.pending && !recorderRef.current && !startInFlightRef.current;
     recovery.current.active = recovery.current.pending = false;
     recovery.current.notice = ""; window.clearTimeout(recovery.current.timer);
+    if (waiting) {
+      setStatus("idle");
+      setStatusMessage(null);
+    }
     if (recorderRef.current && recorderRef.current.state !== "inactive") {
       stopRequestedRef.current = true;
       recorderRef.current.stop();

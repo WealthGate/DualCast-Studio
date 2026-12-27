@@ -140,7 +140,8 @@ const EffectStrength = ({ label, value, onChange }: { label: string; value?: num
   const strength = normalizeEffectStrength(value);
   return <label>{label} strength
     <select aria-label={`${label} effect strength`} value={strength} onChange={event => onChange(Number(event.target.value))}>
-      {Array.from({ length: (maxEffectStrength - 100) / 5 + 1 }, (_, i) => 100 + i * 5).map(n => <option key={n} value={n}>{n}%</option>)}
+      <option value={0}>0% (Off)</option>
+      {Array.from({ length: maxEffectStrength / 5 }, (_, i) => (i + 1) * 5).map(n => <option key={n} value={n}>{n}%</option>)}
     </select>
   </label>;
 };

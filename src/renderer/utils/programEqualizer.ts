@@ -24,23 +24,41 @@ export const createProgramEqualizer = (context: BaseAudioContext) => {
   high.frequency.value = 6000;
   input.connect(dry);
   dry.connect(output);
-  input.connect(low);
   low.connect(mid);
   mid.connect(high);
   high.connect(wet);
   wet.connect(output);
   wet.gain.value = 0;
+  let connected = false;
+  let retirement: ReturnType<typeof setTimeout> | undefined;
   return {
     input, output,
     update: (value: ProgramEqualizerSettings | undefined) => {
       const eq = normalizeProgramEqualizer(value);
+      const enabled = eq.enabled && !!(eq.lowGainDb || eq.midGainDb || eq.highGainDb);
+      if (!enabled && !connected) return;
+      if (enabled) {
+        clearTimeout(retirement);
+        retirement = undefined;
+        if (!connected) input.connect(low);
+        connected = true;
+      } else if (!retirement) {
+        retirement = setTimeout(() => {
+          input.disconnect(low);
+          connected = false;
+          retirement = undefined;
+        }, 80);
+      }
       const time = context.currentTime;
       smooth(low.gain, eq.lowGainDb, time);
       smooth(mid.gain, eq.midGainDb, time);
       smooth(high.gain, eq.highGainDb, time);
-      smooth(dry.gain, eq.enabled ? 0 : 1, time);
-      smooth(wet.gain, eq.enabled ? 1 : 0, time);
+      smooth(dry.gain, enabled ? 0 : 1, time);
+      smooth(wet.gain, enabled ? 1 : 0, time);
     },
-    stop: () => [input, output, dry, wet, low, mid, high].forEach(node => node.disconnect())
+    stop: () => {
+      clearTimeout(retirement);
+      [input, output, dry, wet, low, mid, high].forEach(node => node.disconnect());
+    }
   };
 };

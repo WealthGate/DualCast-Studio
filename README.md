@@ -10,13 +10,19 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.84**.
+The current release is **v0.6.85**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
 - Linux: download the `.AppImage` or `.deb`.
 
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
+
+## OpenChurch Broadcast Studio 0.6.85
+
+- Once live, automatic recovery keeps retrying temporary interruptions with up to 15 seconds between attempts. Stop cancels retries. A failed destination can stay offline while the remaining outputs continue. Check the destination list before restarting the whole broadcast.
+- Preview runs at up to 15 fps during streaming to give Program more processing time. The selected stream frame rate stays unchanged. Recovery also checks for missing video when audio keeps flowing.
+- In Audio Mixer, lower effect strength in 5% steps. Try 25% for lighter Studio Warmth or 0% to bypass processing. Muted inputs release built-in voice effects. Glue and Master at 0% also bypass their processing, including Master's peak protection.
 
 ## OpenChurch Broadcast Studio 0.6.84
 

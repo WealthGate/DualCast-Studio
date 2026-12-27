@@ -363,7 +363,8 @@ const App: React.FC = () => {
       ) : null}
       <DockWorkspace
         panels={dockPanels}
-        center={<PreviewProgram programCanvasRef={programCanvasRef} viewMode={viewMode} />}
+        center={<PreviewProgram programCanvasRef={programCanvasRef} viewMode={viewMode}
+          streaming={["connecting", "live", "reconnecting"].includes(streamer.status)} />}
         focusRequest={dockFocus}
       />
       {profileManagerIntent ? <ProfileManager intent={profileManagerIntent} onClose={() => setProfileManagerIntent(null)} /> : null}

@@ -75,6 +75,10 @@ if (!process.versions.electron) {
           return rendered;
         };
         const clean = await renderPreset('clean');
+        for (const preset of ['plate','choir','tape','vocal']) {
+          const bypassed = await renderPreset(preset,0);
+          assert(bypassed.getChannelData(0).every((x,i)=>x===clean.getChannelData(0)[i]),preset+' zero strength changed the input');
+        }
         const radio = await renderPreset('radio');
         const vocal = await renderPreset('vocal');
         const strongerVocal = await renderPreset('vocal', 150);
@@ -131,6 +135,8 @@ if (!process.versions.electron) {
           return Math.hypot(real,imag);
         };
         const third = buffer => harmonic(buffer, 1440) / harmonic(buffer, 480);
+        const subtle = await renderBurst('tape', 25);
+        assert(third(subtle)<third(tape)*0.5 && harmonic(subtle,480)>harmonic(tape,480)*0.7, 'Reduced drive lost signal or retained distortion');
         assert(third(tape) > 0.01 && third(driven) > third(tape)*1.2, 'Studio Warmth drive did not increase harmonic saturation');
         const bus=createProgramAudioBus(),track=bus.destination.stream.getAudioTracks()[0];
         const context=bus.context,inputContext=new AudioContext({sampleRate:rate}),osc=inputContext.createOscillator(),toneGain=inputContext.createGain(),source=inputContext.createMediaStreamDestination();

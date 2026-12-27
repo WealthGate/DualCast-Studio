@@ -46,6 +46,7 @@ export const createProgramDynamics = (context: AudioContext, input: AudioNode) =
     const setStrength = (strength: number | undefined) => {
       const amount = normalizeEffectStrength(strength) / 100;
       const now = context.currentTime;
+      trim.gain.setTargetAtTime(1 - (mastering ? 0.18 : 0.22) * Math.min(1, amount), now, 0.015);
       tone.gain.setTargetAtTime(mastering ? 2.6 * amount : 0, now, 0.015);
       lowMid.gain.setTargetAtTime(mastering ? -2.2 * amount : 0, now, 0.015);
       compressor.threshold.setTargetAtTime((mastering ? -23 : -24) - (amount - 1) * 7, now, 0.015);
@@ -60,6 +61,9 @@ export const createProgramDynamics = (context: AudioContext, input: AudioNode) =
   return {
     output,
     update: (preset: ProgramDynamics = "off", glueStrength?: number, masterStrength?: number) => {
+      const useGlue = (preset === "glue" || preset === "both") && normalizeEffectStrength(glueStrength) > 0;
+      const useMaster = (preset === "master" || preset === "both") && normalizeEffectStrength(masterStrength) > 0;
+      preset = useGlue ? (useMaster ? "both" : "glue") : (useMaster ? "master" : "off");
       if (preset === mode) {
         for (const stage of applied) stage.setStrength(stage.preset === "glue" ? glueStrength : masterStrength);
         return;

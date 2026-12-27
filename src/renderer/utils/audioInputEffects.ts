@@ -15,7 +15,16 @@ const profiles = {
   strings: { cutoff: 50, toneHz: 335, toneDb: -3, presenceHz: 2900, presenceDb: -3.6, threshold: -18, ratio: 1.8, attack: 0.024, release: 0.22 }
 };
 
-const saturationCurve = Float32Array.from({ length: 4097 }, (_, index) => Math.tanh(2 * (index / 2048 - 1)));
+const saturationCurves = new Map<number, Float32Array<ArrayBuffer>>();
+const saturationCurve = (drive: number) => {
+  const cached = saturationCurves.get(drive);
+  if (cached) return cached;
+  // Preserve unity small-signal gain, even while changing drive mid-phrase.
+  const curve = Float32Array.from({ length: 4097 }, (_, index) =>
+    Math.tanh(2 * drive * (index / 2048 - 1)) / (2 * drive));
+  saturationCurves.set(drive, curve);
+  return curve;
+};
 const plateImpulses = new WeakMap<BaseAudioContext, AudioBuffer>();
 
 function plateImpulse(context: BaseAudioContext) {
@@ -81,9 +90,9 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
       compressor.ratio.value = profile.ratio;
       compressor.attack.value = profile.attack;
       compressor.release.value = profile.release;
-      if (preset === "radio" || preset === "vocal") {
+      const sibilance = preset === "radio" || preset === "vocal" ? context.createBiquadFilter() : null;
+      if (sibilance) {
         // Soften close-mic sibilance while retaining the presence boost below it.
-        const sibilance = context.createBiquadFilter();
         sibilance.type = "peaking";
         sibilance.frequency.value = 8200;
         sibilance.Q.value = 1.5;
@@ -94,14 +103,11 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
         presence.connect(compressor);
       }
       const drive = preset === "tape" ? context.createGain() : null;
-      if (drive) {
-        const saturation = context.createWaveShaper();
-        saturation.curve = saturationCurve;
+      const saturation = drive ? context.createWaveShaper() : null;
+      if (drive && saturation) {
         saturation.oversample = "4x";
-        const trim = context.createGain();
-        trim.gain.value = 0.5;
-        compressor.connect(drive).connect(saturation).connect(trim).connect(level);
-        nodes.push(drive, saturation, trim);
+        compressor.connect(drive).connect(saturation).connect(level);
+        nodes.push(drive, saturation);
       } else {
         compressor.connect(level);
       }
@@ -145,13 +151,17 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
       applyStrength = () => {
         const amount = strength / 100;
         const time = context.currentTime;
-        drive?.gain.setTargetAtTime(amount, time, 0.015);
+        const mix = Math.min(1, amount);
+        drive?.gain.setTargetAtTime(Math.max(1, amount), time, 0.015);
+        if (saturation) saturation.curve = saturationCurve(mix);
+        highpass.frequency.setTargetAtTime(profile.cutoff * mix, time, 0.015);
+        sibilance?.gain.setTargetAtTime(-3 * mix, time, 0.015);
         plateReturn?.gain.setTargetAtTime(0.26 * amount, time, 0.015);
         tone.gain.setTargetAtTime(profile.toneDb * amount, time, 0.015);
         presence.gain.setTargetAtTime(profile.presenceDb * amount, time, 0.015);
         compressor.threshold.setTargetAtTime(profile.threshold - (amount - 1) * 6, time, 0.015);
         compressor.ratio.setTargetAtTime(1 + (profile.ratio - 1) * amount, time, 0.015);
-        for (const tap of choirTaps) tap.gain.setTargetAtTime(0.22 + (amount - 1) * 0.13, time, 0.015);
+        for (const tap of choirTaps) tap.gain.setTargetAtTime(0.22 * mix + Math.max(0, amount - 1) * 0.13, time, 0.015);
       };
       applyStrength();
     }
@@ -168,18 +178,25 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
     };
   };
 
-  let preset = initialPreset;
+  let preset: AudioInputPreset = strength ? initialPreset : "clean";
+  const levelFor = (key: AudioInputPreset) => 1 + (presetTrim[key] - 1) * Math.min(1, strength / 100);
   type Path = ReturnType<typeof createPath> & { cleanup?: ReturnType<typeof setTimeout> };
   const paths = new Map<AudioInputPreset, Path>([[preset, createPath(preset, 1)]]);
+  paths.get(preset)!.level.gain.value = levelFor(preset);
 
   return {
     input,
     output,
     setPreset: (next: AudioInputPreset, value?: number) => {
       const nextStrength = normalizeEffectStrength(value);
+      if (!nextStrength) next = "clean";
       if (strength !== nextStrength) {
         strength = nextStrength;
-        for (const path of paths.values()) path.applyStrength();
+        if (next === preset) {
+          const path = paths.get(preset)!;
+          path.applyStrength();
+          path.level.gain.setTargetAtTime(levelFor(preset), context.currentTime, 0.015);
+        }
       }
       if (next === preset) return;
       const now = context.currentTime;
@@ -193,9 +210,10 @@ export const createAudioInputEffect = (context: BaseAudioContext, initialPreset:
         paths.delete(previous);
       }, 60);
       const current: Path = paths.get(next) ?? createPath(next, 0);
+      if (current.cleanup) current.applyStrength();
       clearTimeout(current.cleanup);
       current.level.gain.cancelAndHoldAtTime(now);
-      current.level.gain.linearRampToValueAtTime(presetTrim[next], end);
+      current.level.gain.linearRampToValueAtTime(levelFor(next), end);
       paths.set(next, current);
       preset = next;
     },

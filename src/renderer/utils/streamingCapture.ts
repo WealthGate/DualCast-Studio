@@ -8,7 +8,7 @@ export const streamingCaptureSize = (width: number, height: number, preset: Stre
   const scale = Math.min(1, bounds.width / width, bounds.height / height);
   return { width: Math.max(2, Math.floor(width * scale / 2) * 2), height: Math.max(2, Math.floor(height * scale / 2) * 2) };
 };
-type Capture = { stream: MediaStream; unsubscribe: () => void; references: number; stats: { accepted: number; busyDrops: number; cadenceDrops: number; maxWriteMs: number } };
+type Capture = { stream: MediaStream; unsubscribe: () => void; references: number; stats: { accepted: number; delivered: number; busyDrops: number; cadenceDrops: number; maxWriteMs: number } };
 type GeneratedTrack = MediaStreamTrack & { writable: WritableStream<VideoFrame> };
 type GeneratorConstructor = new (options: { kind: "video" }) => GeneratedTrack;
 const captures = new WeakMap<HTMLCanvasElement, Map<string, Capture>>();
@@ -33,7 +33,7 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
     const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
     track.contentHint = "motion";
     let writing = 0, stopped = false;
-    const stats = {accepted:0,busyDrops:0,cadenceDrops:0,maxWriteMs:0};
+    const stats = {accepted:0,delivered:0,busyDrops:0,cadenceDrops:0,maxWriteMs:0};
     const maxPending = Math.max(3, Math.ceil(fps / 10));
     const shouldDraw = createFrameCadence(fps);
     const draw = (now: number) => {
@@ -51,8 +51,20 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
         // A transient canvas/encoder reset can throw during construction.
         // Reserve a write slot only after a frame exists to release it.
         writing++;
-        void writer.write(frame).catch(() => undefined).finally(() => { frame.close(); writing--; stats.maxWriteMs=Math.max(stats.maxWriteMs,performance.now()-began); });
-      } else track.requestFrame();
+        const release = () => {
+          frame.close();
+          writing--;
+          stats.maxWriteMs = Math.max(stats.maxWriteMs, performance.now() - began);
+        };
+        try {
+          void writer.write(frame).then(() => { stats.delivered++; }, () => {}).finally(release);
+        } catch {
+          release();
+        }
+      } else {
+        track.requestFrame();
+        stats.delivered++;
+      }
     };
     // Start on a real compositor frame so the capture clock shares its phase
     // with Program from the first frame, including when reconnecting mid-scene.

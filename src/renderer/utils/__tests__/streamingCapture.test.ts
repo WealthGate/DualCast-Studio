@@ -23,10 +23,12 @@ describe("streaming capture", () => {
     const capture = createStreamingCapture(source, "medium", 60), start = performance.now();
     for(let i=1;i<=10;i++) publishCanvasFrame(source, start+i*1000/60);
     expect(writer.write).toHaveBeenCalledTimes(6);
+    expect(capture.stats.delivered).toBe(0);
     expect(capture.stats.busyDrops).toBeGreaterThan(0);
     pending.splice(0).forEach(resolve => resolve());
     await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
     frames.forEach(frame => expect(frame.close).toHaveBeenCalledOnce());
+    expect(capture.stats.delivered).toBe(6);
     capture.stop(); expect(writer.close).toHaveBeenCalledOnce(); expect(stop).toHaveBeenCalledOnce();
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });

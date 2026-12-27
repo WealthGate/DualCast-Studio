@@ -325,8 +325,26 @@ const publishAggregateStatus = () => {
   statusPublisher?.(currentStatus);
 };
 
-const requestFreshInput = (reason: string, deliveryBlocked = false) => {
+const requestFreshInput = (failed: DestinationRuntime, reason: string, deliveryBlocked = false) => {
   if (stopRequested || restartRequired || lastStartPayload?.autoRecover !== true) return false;
+  // FFmpeg's FIFO already retries socket failures in place. Once it gives up,
+  // a replacement demuxer needs a new WebM stream. Never tear down a working
+  // broadcast to regenerate the shared header for just one destination.
+  if (Array.from(runtimes.values()).some(other =>
+    other !== failed && other.process && other.status !== "error"
+  )) {
+    const child = failed.process;
+    failed.process = null;
+    clearTimeout(failed.startupTimer);
+    failed.inputQueue?.stop();
+    failed.inputController?.abort();
+    child?.kill("SIGKILL");
+    failed.status = "error";
+    failed.lastError = `${reason} This destination stopped. Other destinations continue.`;
+    writeStreamLog(failed.destination.name, failed.lastError);
+    publishAggregateStatus();
+    return true;
+  }
   restartRequired = true;
   congested = deliveryBlocked;
   runtimes.forEach(runtime => {
@@ -372,7 +390,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
   clearTimeout(runtime.startupTimer);
   runtime.startupTimer = setTimeout(() => {
     if (stopRequested || runtime.process !== process || runtime.steadySince !== null) return;
-    if (requestFreshInput("Streaming startup did not sustain video.")) return;
+    if (requestFreshInput(runtime, "Streaming startup did not sustain video.")) return;
     runtime.lastError = "Streaming startup timed out before video delivery became sustained. Try Software x264 or another detected encoder, and check the stream connection.";
     runtime.status = "error";
     runtime.inputQueue?.stop(); controller.abort(); process.kill("SIGINT");
@@ -395,7 +413,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
     if (runtime.process === process) await write(chunk);
   }, error => {
     if (stopRequested || runtime.process !== process) return;
-    if (requestFreshInput(error.message, true)) return;
+    if (requestFreshInput(runtime, error.message, true)) return;
     runtime.lastError = error.message;
     runtime.status = "error";
     process.stdin.destroy();
@@ -438,7 +456,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
           // by minutes. Requiring two within 30 seconds missed the real uplink
           // failures and left operators streaming at the same excessive rate.
           runtime.lastError = "The upload connection cannot sustain the current video bitrate.";
-          if (requestFreshInput(runtime.lastError, true)) return;
+          if (requestFreshInput(runtime, runtime.lastError, true)) return;
         }
         if (isHardwareEncoderStartupFailure(runtime.encoder, line)) {
           runtime.encoderFallbackPending = true;
@@ -457,7 +475,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
             const speed = (outputTime - progressSample.media) * 1000 / (clock - progressSample.clock);
             slowWindows = speed < 0.8 ? slowWindows + 1 : 0;
             progressSample = { clock, media: outputTime };
-            if (slowWindows >= 2 && requestFreshInput("Stream delivery has stayed below real time.", true)) return;
+            if (slowWindows >= 2 && requestFreshInput(runtime, "Stream delivery has stayed below real time.", true)) return;
           }
         }
         const copiedVideoProgress = lastStartPayload?.copyVideo === true && lastStartPayload.inputVideoCodec === "h264" && outputTime >= 1;
@@ -509,7 +527,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
       runtime.status = "reconnecting";
       runtime.lastError = `${mapStreamingEncoder(failedEncoder)} is unavailable on this PC. Retrying with ${mapStreamingEncoder(runtime.encoder)}.`;
       writeStreamLog(runtime.destination.name, runtime.lastError);
-      if (requestFreshInput(runtime.lastError)) return;
+      if (requestFreshInput(runtime, runtime.lastError)) return;
       // A new decoder cannot join dependent WebM chunks using only the first
       // cached batch. A manual restart must also create a fresh capture.
       runtime.status = "error";
@@ -522,7 +540,7 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
     // as the backpressure path, regardless of which callback arrives first.
     const lostLiveOutput = runtime.steadySince !== null;
     if (!/unauthorized|forbidden|invalid.*(?:key|token)|authentication|permission denied/i.test(runtime.lastError)
-      && requestFreshInput("The stream encoder disconnected.", lostLiveOutput)) return;
+      && requestFreshInput(runtime, "The stream encoder disconnected.", lostLiveOutput)) return;
     runtime.status = "error";
     runtime.reconnectAttempt = MAX_RECONNECT_ATTEMPTS;
     runtime.lastError = `${runtime.lastError ?? "The stream output stopped."} Automatic network recovery ended; stop and start streaming to create a fresh media input.`;

@@ -174,8 +174,9 @@ export const createProgramAudioBus = () => {
         const availableChannels = track?.getSettings().channelCount;
         if (channel && channel > (availableChannels ?? 1)) continue;
         const channels = channel || availableChannels === 1 ? 1 : 2;
-        const meterChannels = entry.preset === "choir" || entry.preset === "plate" ? 2 : channels;
         const targetGain = gainValue(entry.gain);
+        const preset = targetGain && entry.effectStrength !== 0 ? entry.preset : "clean";
+        const meterChannels = preset === "choir" || preset === "plate" ? 2 : channels;
         active.add(entry.id);
         let route = routes.get(entry.id);
         if (route?.stream !== entry.stream || route.channel !== channel || Boolean(route.effect) !== Boolean(entry.preset)) {
@@ -207,7 +208,7 @@ export const createProgramAudioBus = () => {
           const gain = context.createGain();
           const insertInput = context.createGain();
           const insert = sourceInserts.get(entry.id);
-          const effect = entry.preset && createAudioInputEffect(context, entry.preset, entry.effectStrength);
+          const effect = entry.preset && createAudioInputEffect(context, preset ?? "clean", entry.effectStrength);
           // A newly selected channel may already be mid-wave.
           gain.gain.value = 0;
           gain.gain.linearRampToValueAtTime(targetGain, context.currentTime + 0.008);
@@ -224,7 +225,7 @@ export const createProgramAudioBus = () => {
         if (route.targetGain !== targetGain) setGain(route.gain, targetGain, context.currentTime);
         route.targetGain = targetGain;
         route.meterChannels = meterChannels;
-        if (entry.preset) route.effect?.setPreset(entry.preset, entry.effectStrength);
+        if (preset) route.effect?.setPreset(preset, entry.effectStrength);
       }
       Array.from(routes.keys()).filter(id => !active.has(id)).forEach(id => removeRoute(id, true));
       resume();

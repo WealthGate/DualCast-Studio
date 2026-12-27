@@ -24,6 +24,24 @@ const encoder = () => {
 };
 
 describe("stream shutdown", () => {
+  it("isolates an exhausted destination and recovers only when the last output fails", async () => {
+    const first = encoder(), second = encoder();
+    mocks.spawn.mockReturnValueOnce(first.process).mockReturnValueOnce(second.process);
+    const publish = vi.fn();
+    setStreamStatusPublisher(publish);
+    await startStreaming({ ...payload, autoRecover: true, destinations: ["one", "two"].map(id => ({
+      id, name: id, enabled: true, rtmpUrl: payload.rtmpUrl, streamKey: id
+    })) });
+    for (const child of [first, second]) child.process.stderr.emit("data", "frame= 30 fps=30 time=00:00:01.00\r");
+    first.process.stderr.emit("data", "FIFO queue full\r");
+    first.process.emit("close", 1, null);
+    expect(first.process.kill).toHaveBeenCalledOnce();
+    expect(second.process.kill).not.toHaveBeenCalled();
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "live", restartRequired: false,
+      destinationStatuses: [{ status: "error" }, { status: "live" }] });
+    second.process.emit("close", 1, null);
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "reconnecting", restartRequired: true });
+  });
   beforeEach(() => {
     vi.useFakeTimers();
     mocks.createWriteStream.mockImplementation(() => new PassThrough());

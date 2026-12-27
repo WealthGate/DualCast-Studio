@@ -12,7 +12,7 @@ export const normalizeProgramDynamics = (value: unknown): ProgramDynamics =>
 export const maxEffectStrength = 200;
 export const normalizeEffectStrength = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value)
-    ? Math.max(100, Math.min(maxEffectStrength, Math.round(value / 5) * 5)) : 100;
+    ? Math.max(0, Math.min(maxEffectStrength, Math.round(value / 5) * 5)) : 100;
 
 export const normalizeAudioSyncMs = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value) ? Math.max(0, Math.min(250, Math.round(value / 5) * 5)) : 0;

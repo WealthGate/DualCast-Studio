@@ -36,6 +36,7 @@ import { createAudioInputCapturePool } from "../utils/microphoneCapture";
 import { audioInputMeterId } from "../../shared/programAudio";
 
 type PreviewProgramProps = {
+  streaming?: boolean;
   programCanvasRef: React.RefObject<HTMLCanvasElement>;
   viewMode?: WorkspaceViewMode;
 };
@@ -104,7 +105,7 @@ const cleanupSourceMedia = (sourceId: string, entry: SourceMedia) => {
   }
 };
 
-const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewMode = "studio" }) => {
+const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewMode = "studio", streaming }) => {
   const {
     scenes,
     sources,
@@ -1310,7 +1311,10 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   });
   const animatedScene = (scene: Scene | null, sourceMap: Record<string, Source>) => (scene?.sourceIds ?? []).some(id => sourceMap[id]?.enabled && sourceMap[id].type === "scrolling-text" && !sourceMap[id].media?.paused);
 
-  useCanvasRenderer(previewCanvasRef, previewBitmapSize.width, previewBitmapSize.height, settings.frameRate, (ctx, now) => {
+  // Leave more of the compositor budget for Program. Blends still sample
+  // source media directly at full Program cadence, never this preview bitmap.
+  const previewFps = streaming ? Math.min(settings.frameRate, 15) : settings.frameRate;
+  useCanvasRenderer(previewCanvasRef, previewBitmapSize.width, previewBitmapSize.height, previewFps, (ctx, now) => {
     const preview = sceneReadiness(previewPicture);
     if (!previewWarmupRef.current(previewScene, preview.ready, now, preview.hasPicture)) return false;
     const state = useAppStore.getState();
