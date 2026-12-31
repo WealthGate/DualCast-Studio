@@ -13,6 +13,7 @@ import ProgramDisplayMenu from "./ProgramDisplayMenu";
 import { useSourceNotices } from "../store/sourceNotices";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resizeCanvas, useCanvasRenderer } from "../hooks/useCanvasRenderer";
+import { streamRenderBudget } from "../utils/streamRenderBudget";
 import { drawSceneTransition } from "../utils/transitions";
 import { createFrameCadence } from "../utils/frameCadence";
 import { ScrollingTextRenderer } from "../utils/scrollingText";
@@ -37,6 +38,7 @@ import { audioInputMeterId } from "../../shared/programAudio";
 
 type PreviewProgramProps = {
   streaming?: boolean;
+  reducePreview?: boolean;
   programCanvasRef: React.RefObject<HTMLCanvasElement>;
   viewMode?: WorkspaceViewMode;
 };
@@ -105,7 +107,7 @@ const cleanupSourceMedia = (sourceId: string, entry: SourceMedia) => {
   }
 };
 
-const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewMode = "studio", streaming }) => {
+const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewMode = "studio", streaming, reducePreview }) => {
   const {
     scenes,
     sources,
@@ -257,7 +259,10 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   const hasMirroredScreens = projectionTargetIds.some(id => modeForDisplay(settings.sanctuaryDisplay, settings.displayBackgrounds, id) === "program");
   const projectionVideoConnected = useProjectionVideo(programCanvasRef, settings.frameRate, isProjecting && hasMirroredScreens, settings.displayResolution);
   const previewCanvasSize = fitToBounds(programSize.width, programSize.height, previewSize.width, previewSize.height);
-  const previewBitmapSize = fitToBounds(programSize.width, programSize.height, Math.max(2, previewCanvasSize.width * window.devicePixelRatio), Math.max(2, previewCanvasSize.height * window.devicePixelRatio));
+  const conserveMemory = streaming && reducePreview;
+  const previewBitmapSize = fitToBounds(programSize.width, programSize.height,
+    Math.max(2, Math.min(conserveMemory ? 640 : Infinity, previewCanvasSize.width * window.devicePixelRatio)),
+    Math.max(2, Math.min(conserveMemory ? 360 : Infinity, previewCanvasSize.height * window.devicePixelRatio)));
 
   useLayoutEffect(() => {
     const canvas = programCanvasRef.current;
@@ -346,23 +351,6 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
 
   useEffect(() => configureAsio(settings.asioBufferMs ?? 100, settings.asioSampleRate ?? 0, settings.asioDriver), [settings.asioBufferMs, settings.asioSampleRate, settings.asioDriver]);
   const microphoneEnabled = settings.audioMode === "microphone" || settings.audioMode === "both";
-  useEffect(() => {
-    const pool = createAudioInputCapturePool(() => setAudioInputRevision(revision => revision + 1), navigator.mediaDevices,
-      audioInputIssues => useAppStore.setState({ audioInputIssues }));
-    audioInputPoolRef.current = pool;
-    return () => {
-      audioInputPoolRef.current = null;
-      pool.stop();
-    };
-  }, []);
-
-  useEffect(() => {
-    audioInputPoolRef.current?.setInputs(microphoneEnabled ? [
-      { id: "primary", deviceId: settings.microphoneDeviceId, channel: settings.microphoneChannel ?? null },
-      ...(settings.audioInputLines ?? []).map(line => ({ ...line, id: audioInputMeterId(line.id) }))
-    ] : []);
-  }, [microphoneEnabled, settings.microphoneDeviceId, settings.microphoneChannel, settings.audioInputLines]);
-
   useEffect(() => {
     const elements = [previewContainerRef.current, programContainerRef.current].filter((element): element is HTMLDivElement => Boolean(element));
     if (elements.length === 0) {
@@ -666,6 +654,23 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       bus.stop();
     };
   }, [setProgramAudioStream]);
+
+  useEffect(() => {
+    const pool = createAudioInputCapturePool(() => setAudioInputRevision(revision => revision + 1), navigator.mediaDevices,
+      audioInputIssues => useAppStore.setState({ audioInputIssues }), programAudioBusRef.current?.context);
+    audioInputPoolRef.current = pool;
+    return () => {
+      audioInputPoolRef.current = null;
+      pool.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    audioInputPoolRef.current?.setInputs(microphoneEnabled ? [
+      { id: "primary", deviceId: settings.microphoneDeviceId, channel: settings.microphoneChannel ?? null },
+      ...(settings.audioInputLines ?? []).map(line => ({ ...line, id: audioInputMeterId(line.id) }))
+    ] : []);
+  }, [microphoneEnabled, settings.microphoneDeviceId, settings.microphoneChannel, settings.audioInputLines]);
 
   const playback = usePcPlayback(useShallow(({stream, online, gain}) => ({stream, online, gain})));
   useEffect(() => () => stopPcPlayback(), []);
@@ -1313,7 +1318,11 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
 
   // Leave more of the compositor budget for Program. Blends still sample
   // source media directly at full Program cadence, never this preview bitmap.
-  const previewFps = streaming ? Math.min(settings.frameRate, 15) : settings.frameRate;
+  const previewFps = streaming ? Math.min(settings.frameRate, conserveMemory ? 5 : 15) : settings.frameRate;
+  const recording = useAppStore(state => state.isRecording);
+  const adapt = streaming && settings.streamAutoRecover !== false && !recording &&
+    !isProjecting && !settings.networkOutput.enabled;
+  const budget = useMemo(() => adapt ? streamRenderBudget() : undefined, [adapt]);
   useCanvasRenderer(previewCanvasRef, previewBitmapSize.width, previewBitmapSize.height, previewFps, (ctx, now) => {
     const preview = sceneReadiness(previewPicture);
     if (!previewWarmupRef.current(previewScene, preview.ready, now, preview.hasPicture)) return false;
@@ -1327,7 +1336,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     drawScene(ctx, previewScene, sources, programSize.width, programSize.height, settings.lowerThird.activeSlideId);
     drawConfiguredLowerThird(ctx, programSize.width, programSize.height, now, previewLowerThirdCueRef.current);
     ctx.restore();
-  }, showPreview);
+  }, showPreview, false, budget?.preview);
 
   useCanvasRenderer(programCanvasRef, programSize.width, programSize.height, settings.frameRate, (ctx, now) => {
     const canvas = ctx.canvas;
@@ -1411,7 +1420,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
     }
     if (!isCutToBlack) blackoutFrameRef.current = null;
     publishProgramFrameRef.current(canvas, now);
-  });
+  }, true, false, budget?.program);
 
   useEffect(() => {
     const mirror = isProjecting && hasMirroredScreens && !projectionVideoConnected;

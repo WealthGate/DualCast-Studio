@@ -2,9 +2,9 @@ import { EventEmitter } from "events";
 import { PassThrough, Writable } from "stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ spawn: vi.fn(), createWriteStream: vi.fn() }));
+const mocks = vi.hoisted(() => ({ spawn: vi.fn(), createWriteStream: vi.fn(), metrics: vi.fn(() => [] as unknown[]) }));
 vi.mock("child_process", () => ({ spawn: mocks.spawn, spawnSync: () => ({ stdout: "", stderr: "" }) }));
-vi.mock("electron", () => ({ app: { getPath: () => "test-data" } }));
+vi.mock("electron", () => ({ app: { getPath: () => "test-data", getAppMetrics: mocks.metrics } }));
 vi.mock("ffmpeg-static", () => ({ default: "ffmpeg" }));
 vi.mock("../ffmpegPathService", () => ({ resolveFfmpegExecutablePath: () => "ffmpeg" }));
 vi.mock("../logger", () => ({ default: { info: vi.fn(), warn: vi.fn() } }));
@@ -24,6 +24,32 @@ const encoder = () => {
 };
 
 describe("stream shutdown", () => {
+  it("reduces preview work during graphics memory pressure without restarting the stream", async () => {
+    const child = encoder();
+    mocks.spawn.mockReturnValueOnce(child.process);
+    mocks.metrics.mockReturnValueOnce([{ type: "GPU", memory: { workingSetSize: 1800 * 1024 } }]);
+    const publish = vi.fn();
+    setStreamStatusPublisher(publish);
+    await startStreaming(payload);
+    child.process.stderr.emit("data", "frame= 60 fps=30 time=00:00:02.00\r");
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "live", reducePreview: true, restartRequired: false });
+    expect(mocks.metrics).toHaveBeenCalledOnce();
+  });
+  it("stays reconnecting while local frames advance on an offline FIFO", async () => {
+    const child = encoder();
+    mocks.spawn.mockReturnValueOnce(child.process);
+    const publish = vi.fn();
+    setStreamStatusPublisher(publish);
+    await startStreaming({ ...payload, autoRecover: true });
+    const report = (line: string) => child.process.stderr.emit("data", line);
+    report("frame= 30 fps=30 time=00:00:01.00\r");
+    expect(publish.mock.lastCall?.[0].status).toBe("live");
+    report("[fifo @ 00] Recovery fai");
+    report("led: Connection reset\rframe= 90 fps=30 time=00:00:03.00\r");
+    expect(publish.mock.lastCall?.[0].status).toBe("reconnecting");
+    report("[fifo @ 00] Recovery successful\rframe= 150 fps=30 time=00:00:05.00\r");
+    expect(publish.mock.lastCall?.[0].status).toBe("live");
+  });
   it("isolates an exhausted destination and recovers only when the last output fails", async () => {
     const first = encoder(), second = encoder();
     mocks.spawn.mockReturnValueOnce(first.process).mockReturnValueOnce(second.process);
@@ -110,6 +136,19 @@ describe("stream shutdown", () => {
     expect(child.process.kill).toHaveBeenCalledWith("SIGINT");
   });
 
+  it.each([true, false])("allows one bounded interval for a late first picture (continues %s)", async continues => {
+    const child = encoder(); mocks.spawn.mockReturnValueOnce(child.process);
+    const publish = vi.fn(); setStreamStatusPublisher(publish);
+    await startStreaming({ ...payload, copyVideo: true, inputVideoCodec: "h264" });
+    await vi.advanceTimersByTimeAsync(9500);
+    child.process.stderr.emit("data", "size=N/A time=00:00:00.57 speed=1.03x\r");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(publish.mock.lastCall?.[0].status).toBe("connecting");
+    if (continues) child.process.stderr.emit("data", "size=N/A time=00:00:01.55 speed=1.01x\r");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(publish.mock.lastCall?.[0].status).toBe(continues ? "live" : "error");
+  });
+
   it("allows bounded cold startup and retains its failure after recorder cleanup", async () => {
     const child = encoder(); mocks.spawn.mockReturnValue(child.process);
     const publish = vi.fn(); setStreamStatusPublisher(publish);
@@ -175,6 +214,12 @@ describe("stream shutdown", () => {
     expect(publish.mock.lastCall?.[0].lastError).toContain("cannot sustain the current video bitrate");
   });
 
+  it("repairs discontinuous recorder timestamps only on active audio tracks", () => {
+    const args = buildFfmpegArgs({ ...payload, hasAudio: true }, "x264");
+    expect(args[args.indexOf("-af") + 1]).toBe("aresample=48000:async=1:min_hard_comp=0.05");
+    expect(buildFfmpegArgs(payload, "x264")).not.toContain("-af");
+  });
+
   it("reuses compatible H.264 without scaling, duplicating or encoding video a second time", () => {
     const args=buildFfmpegArgs({...payload,copyVideo:true,inputVideoCodec:"h264"},"x264");
     expect(args[args.indexOf("-c:v")+1]).toBe("copy");
@@ -193,6 +238,20 @@ describe("stream shutdown", () => {
     await vi.advanceTimersByTimeAsync(6000); report(5);
     expect(publish.mock.lastCall?.[0].restartRequired).toBe(false);
     await vi.advanceTimersByTimeAsync(6000); report(8);
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ restartRequired: true, congested: true });
+  });
+
+  it("keeps a progressing passthrough connection until actual lag exceeds the live queue budget", async () => {
+    const child = encoder(); mocks.spawn.mockReturnValue(child.process);
+    const publish = vi.fn(); setStreamStatusPublisher(publish);
+    await startStreaming({ ...payload, autoRecover: true, copyVideo: true, inputVideoCodec: "h264" });
+    const report = (seconds: string) => child.process.stderr.emit("data", "size=N/A time=00:00:" + seconds + ".00\r");
+    report("01");
+    report("02");
+    await vi.advanceTimersByTimeAsync(6000); report("06");
+    await vi.advanceTimersByTimeAsync(6000); report("10");
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ status: "live", restartRequired: false });
+    await vi.advanceTimersByTimeAsync(6000); report("13");
     expect(publish.mock.lastCall?.[0]).toMatchObject({ restartRequired: true, congested: true });
   });
 

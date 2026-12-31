@@ -22,14 +22,25 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
   captures.set(source, entries);
   let capture = entries.get(key);
   if (!capture) {
-    const canvas = document.createElement("canvas");
-    canvas.width = size.width; canvas.height = size.height;
-    const context = canvas.getContext("2d", { alpha: false });
-    if (!context) throw new Error("Streaming capture is unavailable.");
+    // A same-size generated track reads Program directly. Allocate a second
+    // surface only when scaling is needed or canvas capture is the fallback.
+    let surface: HTMLCanvasElement | undefined;
+    let context: CanvasRenderingContext2D | undefined;
+    const scalingSurface = () => {
+      if (!surface) {
+        const canvas = document.createElement("canvas");
+        canvas.width = size.width; canvas.height = size.height;
+        const ctx = canvas.getContext("2d", { alpha: false });
+        if (!ctx) throw new Error("Streaming capture is unavailable.");
+        surface = canvas;
+        context = ctx;
+      }
+      return surface;
+    };
     const Generator = (globalThis as typeof globalThis & { MediaStreamTrackGenerator?: GeneratorConstructor }).MediaStreamTrackGenerator;
     const generated = Generator ? new Generator({ kind: "video" }) : null;
     const writer = generated?.writable.getWriter();
-    const stream = generated ? new MediaStream([generated]) : canvas.captureStream(0);
+    const stream = generated ? new MediaStream([generated]) : scalingSurface().captureStream(0);
     const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
     track.contentHint = "motion";
     let writing = 0, stopped = false;
@@ -43,8 +54,8 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
       if (!shouldDraw(now)) { stats.cadenceDrops++; return; }
       if (stopped || writing >= maxPending) { stats.busyDrops++; return; }
       stats.accepted++;
-      const frameSource = writer && source.width === size.width && source.height === size.height ? source : canvas;
-      if (frameSource === canvas) context.drawImage(source, 0, 0, canvas.width, canvas.height);
+      const frameSource = writer && source.width === size.width && source.height === size.height ? source : scalingSurface();
+      if (frameSource !== source) context!.drawImage(source, 0, 0, size.width, size.height);
       if (writer) {
         const began=performance.now();
         const frame = new VideoFrame(frameSource, { timestamp: Math.round(now * 1000) });
@@ -69,7 +80,19 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
     // Start on a real compositor frame so the capture clock shares its phase
     // with Program from the first frame, including when reconnecting mid-scene.
     const off = onCanvasFrame(source, draw, fps);
-    capture = { stream, unsubscribe: () => { stopped = true; off(); void writer?.close().catch(() => undefined); }, references: 0, stats };
+    capture = { stream, unsubscribe: () => {
+      stopped = true;
+      off();
+      if (writer) {
+        const finish = writing && writer.abort ? writer.abort() : writer.close();
+        void finish.catch(() => undefined).finally(() => writer.releaseLock?.());
+      }
+      if (surface) {
+        surface.width = surface.height = 0;
+        surface = undefined;
+        context = undefined;
+      }
+    }, references: 0, stats };
     entries.set(key, capture);
   }
   const current = capture;

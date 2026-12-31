@@ -431,6 +431,7 @@ export type StreamStopResult = {
 };
 
 export type StreamStatusPayload = {
+  reducePreview?: boolean;
   congested?: boolean;
   restartRequired?: boolean;
   status: StreamingStatus;

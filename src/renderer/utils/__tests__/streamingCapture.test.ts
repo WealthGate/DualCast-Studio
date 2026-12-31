@@ -10,7 +10,7 @@ describe("streaming capture", () => {
   });
   it("bounds generated frame writes and closes frames after completion", async () => {
     const pending: (() => void)[] = [], frames: { close: ReturnType<typeof vi.fn> }[] = [];
-    const writer = { write: vi.fn(() => new Promise<void>(resolve => pending.push(resolve))), close: vi.fn(() => Promise.resolve()) };
+    const writer = { write: vi.fn(() => new Promise<void>(resolve => pending.push(resolve))), close: vi.fn(() => Promise.resolve()), releaseLock: vi.fn() };
     const stop = vi.fn();
     vi.stubGlobal("MediaStreamTrackGenerator", class { writable = { getWriter: () => writer }; stop = stop; });
     vi.stubGlobal("MediaStream", class {
@@ -18,7 +18,8 @@ describe("streaming capture", () => {
       getVideoTracks() { return this.tracks; } getTracks() { return this.tracks; }
     });
     vi.stubGlobal("VideoFrame", class { close = vi.fn(); constructor() { frames.push(this); } });
-    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ({ drawImage: vi.fn() }) }) });
+    const allocate = vi.fn(() => ({ width: 0, height: 0, getContext: () => ({ drawImage: vi.fn() }) }));
+    vi.stubGlobal("document", { createElement: allocate });
     const source = { width: 1920, height: 1080 } as HTMLCanvasElement;
     const capture = createStreamingCapture(source, "medium", 60), start = performance.now();
     for(let i=1;i<=10;i++) publishCanvasFrame(source, start+i*1000/60);
@@ -30,6 +31,9 @@ describe("streaming capture", () => {
     frames.forEach(frame => expect(frame.close).toHaveBeenCalledOnce());
     expect(capture.stats.delivered).toBe(6);
     capture.stop(); expect(writer.close).toHaveBeenCalledOnce(); expect(stop).toHaveBeenCalledOnce();
+    await Promise.resolve(); await Promise.resolve();
+    expect(writer.releaseLock).toHaveBeenCalledOnce();
+    expect(allocate).not.toHaveBeenCalled();
   });
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -94,6 +98,7 @@ describe("streaming capture", () => {
     expect(drawImage.mock.calls.length).toBeLessThanOrEqual(32);
     capture.stop();
     const count = drawImage.mock.calls.length;
+    expect(canvas).toMatchObject({ width: 0, height: 0 });
     expect(requestedCanvasFrameRate(source)).toBe(0);
     publishCanvasFrame(source, start + 2000);
     expect(drawImage).toHaveBeenCalledTimes(count);

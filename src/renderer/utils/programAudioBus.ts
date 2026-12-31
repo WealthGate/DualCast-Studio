@@ -5,6 +5,7 @@ import { AudioMeterSnapshot } from "../audioMeterBus";
 import { AudioInputPreset, maxAudioInputChannels, normalizeAudioSyncMs } from "../../shared/programAudio";
 import { createAudioInputEffect } from "./audioInputEffects";
 import { createProgramDynamics } from "./programDynamics";
+import { veloraInput } from "./velora";
 
 export type ProgramAudioSource = {
   id: string;
@@ -105,7 +106,7 @@ export const createProgramAudioBus = () => {
       route.gain.disconnect();
       const input = inputs.get(route.stream)!;
       if (--input.users === 0) {
-        input.source.disconnect();
+        if (input.splitter) input.source.disconnect(input.splitter);
         input.splitter?.disconnect();
         inputs.delete(route.stream);
       }
@@ -185,7 +186,7 @@ export const createProgramAudioBus = () => {
           if (!input) {
             try {
               if ("getAudioTracks" in media) {
-                input = { source: context.createMediaStreamSource(media), users: 0 };
+                input = { source: veloraInput(media, context) ?? context.createMediaStreamSource(media), users: 0 };
               } else {
                 // Chromium permits one source node per element. Reuse it across
                 // mute and TAKE, with local playback routed only via the monitor.

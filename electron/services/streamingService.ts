@@ -1,6 +1,7 @@
 import { ChildProcessByStdio, spawn, spawnSync } from "child_process";
 import { Readable, Writable } from "stream";
 import fs from "fs";
+import { constants, freemem, setPriority, totalmem } from "node:os";
 import path from "path";
 import { app } from "electron";
 import bundledFfmpegPath from "ffmpeg-static";
@@ -262,7 +263,11 @@ export const buildFfmpegArgs = (payload: StreamStartPayload, encoder: StreamingE
   }
 
   if (payload.hasAudio) {
-    args.push("-map", "0:a:0", "-c:a", "aac", "-b:a", `${payload.audioBitrate}k`, "-ar", "48000");
+    // Recorder timestamps can jump in both directions after a CPU stall.
+    // Keep contiguous samples on one clock and reconcile gaps/overlap of
+    // at least 50 ms before they reach the AAC encoder and FLV muxer.
+    args.push("-map", "0:a:0", "-af", "aresample=48000:async=1:min_hard_comp=0.05",
+      "-c:a", "aac", "-b:a", `${payload.audioBitrate}k`, "-ar", "48000");
   } else {
     args.push("-an");
   }
@@ -270,6 +275,25 @@ export const buildFfmpegArgs = (payload: StreamStartPayload, encoder: StreamingE
   // Bound audio buffering if a source temporarily stops supplying pictures.
   args.push("-max_interleave_delta", "250000", "-flush_packets", "1");
   return args;
+};
+
+// Sample only while publishing stream progress. Hysteresis avoids resizing
+// Preview repeatedly when Windows is paging graphics resources in and out.
+let sampleAfter = 0, reducePreview = false;
+const underMemoryPressure = () => {
+  const now = performance.now();
+  if (now >= sampleAfter) {
+    sampleAfter = now + 10000;
+    const available = freemem();
+    const ramLimit = Math.min(2 * 1024 ** 3, totalmem() / 5);
+    let gpuKiB = 0;
+    try {
+      gpuKiB = app.getAppMetrics().find(entry => entry.type === "GPU")?.memory.workingSetSize ?? 0;
+    } catch { /* Process metrics can disappear during graphics recovery. */ }
+    reducePreview = available < ramLimit * (reducePreview ? 1.25 : 1)
+      || gpuKiB > (reducePreview ? 1024 : 1536) * 1024;
+  }
+  return reducePreview;
 };
 
 const publishAggregateStatus = () => {
@@ -300,11 +324,14 @@ const publishAggregateStatus = () => {
   const message =
     entries.length > 1
       ? `${liveCount}/${entries.length} destinations live${errorCount ? `, ${errorCount} failed` : ""}`
-      : entries[0].lastError;
+      : reconnectingCount && !restartRequired && /\[fifo\b/i.test(entries[0].lastError ?? "")
+        ? "Stream connection interrupted. Reconnecting automatically…"
+        : entries[0].lastError;
   const stats = entries.find((entry) => entry.status === "live")?.stats ?? entries[0].stats ?? null;
 
   currentStatus = {
     congested,
+    reducePreview: underMemoryPressure(),
     restartRequired,
     status,
     message,
@@ -384,18 +411,35 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
     windowsHide: true
   });
   runtime.process = process;
+  if (process.pid && globalThis.process.platform === "win32" && lastStartPayload.copyVideo &&
+      lastStartPayload.inputVideoCodec === "h264") {
+    // The small copy/mux process must drain the recorder even when Chromium
+    // is CPU-bound. Never raise the priority of a full software encode.
+    try { setPriority(process.pid, constants.priority.PRIORITY_ABOVE_NORMAL); }
+    catch { /* The OS may restrict scheduling changes. */ }
+  }
   const controller = new AbortController();
   runtime.inputController?.abort();
   runtime.inputController = controller;
   clearTimeout(runtime.startupTimer);
-  runtime.startupTimer = setTimeout(() => {
+  let lastStartupProgress = -Infinity;
+  let startupExtended = false;
+  const startupDeadline = () => {
     if (stopRequested || runtime.process !== process || runtime.steadySince !== null) return;
+    // Cold starts can deliver their first picture just before the deadline.
+    // Give recent progress one more keyframe interval without declaring live.
+    if (!startupExtended && runtime.status === "connecting" && performance.now() - lastStartupProgress <= 1500) {
+      startupExtended = true;
+      runtime.startupTimer = setTimeout(startupDeadline, 2000);
+      return;
+    }
     if (requestFreshInput(runtime, "Streaming startup did not sustain video.")) return;
     runtime.lastError = "Streaming startup timed out before video delivery became sustained. Try Software x264 or another detected encoder, and check the stream connection.";
     runtime.status = "error";
     runtime.inputQueue?.stop(); controller.abort(); process.kill("SIGINT");
     writeStreamLog(runtime.destination.name, runtime.lastError); publishAggregateStatus();
-  }, STARTUP_TIMEOUT_MS);
+  };
+  runtime.startupTimer = setTimeout(startupDeadline, STARTUP_TIMEOUT_MS);
   runtime.inputQueue?.stop();
   const write = (data: Buffer) => writeToInput(process.stdin, data, () => runtime.steadySince, controller.signal);
   const profile = streamingProfile(lastStartPayload.preset, lastStartPayload.resolution, lastStartPayload.fps);
@@ -435,6 +479,8 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
   let stderrRemainder = "";
   let progressSample: { clock: number; media: number } | undefined;
   let slowWindows = 0;
+  let slowSeconds = 0;
+  let transportOffline = false;
   process.stderr.on("data", (chunk: string) => {
     if (stopRequested || runtime.process !== process) return;
     const lines = `${stderrRemainder}${chunk}`.split(/[\r\n]+/);
@@ -461,9 +507,24 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
         if (isHardwareEncoderStartupFailure(runtime.encoder, line)) {
           runtime.encoderFallbackPending = true;
         }
+        // The FIFO continues accepting local frames while the RTMP socket is down.
+        if (/\[fifo\b.*(?:Recovery failed|Error opening rtmps?:\/\/|recovery attempts reached)/i.test(line)) {
+          transportOffline = true;
+          progressSample = undefined;
+          slowWindows = 0;
+          slowSeconds = 0;
+          if (runtime.status !== "error") runtime.status = "reconnecting";
+        } else if (/\[fifo\b.*Recovery successful/i.test(line)) {
+          transportOffline = false;
+        }
+        if (transportOffline) {
+          publishAggregateStatus();
+          return;
+        }
         const encodedFrames = Number(/frame=\s*(\d+)/.exec(line)?.[1] ?? 0);
         // Stream copy reports output time without an encoded-frame counter.
         const outputTime = stats?.time?.split(":").reduce((seconds, part) => seconds * 60 + Number(part), 0) ?? 0;
+        if (runtime.steadySince === null && outputTime > 0) lastStartupProgress = performance.now();
         if (runtime.status === "live" && stats?.time && Number.isFinite(outputTime)) {
           // FFmpeg reports lifetime-average speed. After a long service that
           // can still read 1.0x while the current output falls behind.
@@ -471,11 +532,18 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
           if (!progressSample || outputTime < progressSample.media) {
             progressSample = { clock, media: outputTime };
             slowWindows = 0;
+            slowSeconds = 0;
           } else if (clock - progressSample.clock >= 6000) {
-            const speed = (outputTime - progressSample.media) * 1000 / (clock - progressSample.clock);
+            const elapsed = (clock - progressSample.clock) / 1000;
+            const speed = (outputTime - progressSample.media) / elapsed;
             slowWindows = speed < 0.8 ? slowWindows + 1 : 0;
+            slowSeconds = slowWindows ? slowSeconds + elapsed * (1 - speed) : 0;
             progressSample = { clock, media: outputTime };
-            if (slowWindows >= 2 && requestFreshInput(runtime, "Stream delivery has stayed below real time.", true)) return;
+            // A copy output has no video encoder to reset. Give Program time
+            // to shed load, within the same delay bound as the pipe watchdog.
+            const copy = lastStartPayload?.copyVideo && lastStartPayload.inputVideoCodec === "h264";
+            if (slowWindows >= 2 && (!copy || slowSeconds * 1000 >= LIVE_INPUT_TIMEOUT_MS) &&
+                requestFreshInput(runtime, "Stream delivery has stayed below real time.", true)) return;
           }
         }
         const copiedVideoProgress = lastStartPayload?.copyVideo === true && lastStartPayload.inputVideoCodec === "h264" && outputTime >= 1;

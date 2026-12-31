@@ -11,7 +11,8 @@ export const resizeCanvas = (canvas: HTMLCanvasElement, width: number, height: n
 export const useCanvasRenderer = (
   canvasRef: RefObject<HTMLCanvasElement>, width: number, height: number,
   fps: number, draw: (context: CanvasRenderingContext2D, now: number) => void | boolean,
-  enabled = true, frozen = false
+  enabled = true, frozen = false,
+  limitRate?: (fps: number, now: number) => number
 ) => {
   const drawRef = useRef(draw);
   useLayoutEffect(() => { drawRef.current = draw; });
@@ -26,11 +27,12 @@ export const useCanvasRenderer = (
     let nextAt = performance.now();
     const render = () => {
       const now = performance.now();
-      const requiredFps = Math.max(fps, requestedCanvasFrameRate(canvas));
-      if (requiredFps !== activeFps) { activeFps = requiredFps; nextAt = now; }
-      const interval = 1000 / Math.max(1, activeFps);
       try {
         if (now + 0.5 >= nextAt) {
+          const requiredFps = Math.max(fps, requestedCanvasFrameRate(canvas));
+          const rate = limitRate?.(requiredFps, now) ?? requiredFps;
+          if (rate !== activeFps) { activeFps = rate; nextAt = now; }
+          const interval = 1000 / Math.max(1, activeFps);
           nextAt += interval * (Math.floor(Math.max(0, now - nextAt) / interval) + 1);
           const changed = !frozen && drawRef.current(context, now) !== false;
           // Capture has a media clock even when the bitmap is unchanged. Without
@@ -45,5 +47,5 @@ export const useCanvasRenderer = (
     };
     timer = window.setTimeout(render, 0);
     return () => window.clearTimeout(timer);
-  }, [canvasRef, enabled, fps, frozen, height, width]);
+  }, [canvasRef, enabled, fps, frozen, height, width, limitRate]);
 };

@@ -364,6 +364,7 @@ const App: React.FC = () => {
       <DockWorkspace
         panels={dockPanels}
         center={<PreviewProgram programCanvasRef={programCanvasRef} viewMode={viewMode}
+          reducePreview={streamer.reducePreview}
           streaming={["connecting", "live", "reconnecting"].includes(streamer.status)} />}
         focusRequest={dockFocus}
       />

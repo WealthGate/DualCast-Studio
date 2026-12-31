@@ -89,7 +89,7 @@ export const createMicrophoneCapture = ({ deviceId, channelCount = 2, onStream, 
 type CaptureInput = { id?: string; deviceId: string | null; channel: number | null };
 const deviceKey = (deviceId: string | null) => deviceId || "default";
 
-export const createAudioInputCapturePool = (onChange: () => void, devices?: MicrophoneCaptureOptions["devices"], onIssues?: (issues: Record<string, string>) => void) => {
+export const createAudioInputCapturePool = (onChange: () => void, devices?: MicrophoneCaptureOptions["devices"], onIssues?: (issues: Record<string, string>) => void, program?: AudioContext) => {
   const issues = new Map<string, string>();
   const setIssue = (key: string, issue?: string) => {
     if (issues.get(key) === issue) return;
@@ -180,7 +180,7 @@ export const createAudioInputCapturePool = (onChange: () => void, devices?: Micr
           else publish();
         });
         const asio = parseAsioInput(key);
-        const capture = /^velora:b[123]$/.test(key) ? captureVelora(onStream,Number(key.slice(-1))) : asio ? captureAsioInput(asio.name, asio.channel, onStream)
+        const capture = /^velora:b[123]$/.test(key) ? captureVelora(onStream,Number(key.slice(-1)),program) : asio ? captureAsioInput(asio.name, asio.channel, onStream)
           : createMicrophoneCapture({ deviceId: key === "default" ? null : key, channelCount, devices, onStream });
         captures.set(key, { capture, stream: null });
       });

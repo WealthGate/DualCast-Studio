@@ -1,4 +1,5 @@
 import { registerVelora } from "./services/velora";
+import { studioWindowBounds } from "./services/studioWindow";
 import { sendToWindow } from "./services/safeSend";
 import { getSettings } from "./services/settingsService";
 import { registerAsio } from "./services/asio";
@@ -53,10 +54,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock();
 const createMainWindow = () => {
   mainWindow = new BrowserWindow({
     title: `OpenChurch Broadcast Studio v${app.getVersion()}`,
-    width: 1400,
-    height: 900,
-    minWidth: 640,
-    minHeight: 480,
+    ...studioWindowBounds(screen.getPrimaryDisplay().workArea),
     backgroundColor: "#0b0f14",
     show: false,
     webPreferences: {
@@ -96,7 +94,14 @@ if (!hasSingleInstanceLock) {
 } else {
   app.on("second-instance", () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (mainWindow.isMinimized() || !mainWindow.isVisible()) {
+        const area = screen.getDisplayMatching(mainWindow.getNormalBounds()).workArea;
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        if (mainWindow.isMaximized()) mainWindow.unmaximize();
+        const { minWidth, minHeight, ...bounds } = studioWindowBounds(area);
+        mainWindow.setMinimumSize(minWidth, minHeight);
+        mainWindow.setBounds(bounds);
+      }
       mainWindow.show();
       mainWindow.focus();
     }
