@@ -1,4 +1,5 @@
 import { asioFrames } from "./asioFrames";
+import { safeSend } from "./safeSend";
 import { app, ipcMain, type WebContents } from "electron";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
@@ -47,9 +48,9 @@ export function registerAsio(studio: WebContents) {
     let rate = 0, channels = 0, message = "";
     let remainder: Buffer = Buffer.alloc(0);
     let pushFrames: ReturnType<typeof asioFrames> | undefined;
-    const send = (packet: AsioPacket) => { if (!studio.isDestroyed()) studio.send("asio:packet", packet); };
+    const send = (packet: AsioPacket) => safeSend(studio, "asio:packet", packet);
     const fail = () => {
-      if (!sessions.has(token)) return;
+      if (sessions.get(token) !== session) return;
       session.stop();
       send({ token, error: message.trim() || "ASIO capture stopped. Reconnect the interface and reselect the input." });
     };
@@ -58,6 +59,8 @@ export function registerAsio(studio: WebContents) {
     child.stdin.on("error", () => {});
     child.stderr.on("data", data => { message = (message + data).slice(-512); });
     child.stdout.on("data", (chunk: Buffer) => {
+      // A restarted capture can reuse the token while its old pipe is draining.
+      if (sessions.get(token) !== session) return;
       if (pushFrames) { pushFrames(chunk); return; }
       const data = remainder.length ? Buffer.concat([remainder, chunk]) : chunk;
       if (data.length < 4) { remainder = data; return; }

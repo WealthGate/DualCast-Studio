@@ -1,12 +1,11 @@
 import { sendToWindow } from "./safeSend";
 import { BrowserWindow, globalShortcut } from "electron";
 import { IpcChannels } from "../../src/shared/ipc";
-import { HotkeyAction } from "../../src/shared/types";
+import { defaultHotkeys, HotkeyAction } from "../../src/shared/types";
 
 let registered = false;
 let windowGetter: (() => BrowserWindow | null) | null = null;
-export const defaultHotkeys = { "toggle-record": "CommandOrControl+Shift+R", take: "CommandOrControl+Enter", "cut-black": "CommandOrControl+B" };
-let activeBindings = { ...defaultHotkeys };
+let activeBindings: Partial<typeof defaultHotkeys> = {};
 export const configureHotkeys = (bindings = defaultHotkeys) => {
   globalShortcut.unregisterAll();
   if (!windowGetter) return;
@@ -34,14 +33,25 @@ const sendHotkey = (getWindow: () => BrowserWindow | null, action: HotkeyAction)
   sendToWindow(window, IpcChannels.hotkey, { action });
 };
 
-export const registerHotkeys = (getWindow: () => BrowserWindow | null) => {
+export const registerHotkeys = (getWindow: () => BrowserWindow | null, bindings = defaultHotkeys) => {
   if (registered) {
     return;
   }
   registered = true;
 
   windowGetter = getWindow;
-  configureHotkeys();
+  // A busy shortcut at launch should not disable the remaining saved bindings.
+  for (const action of Object.keys(defaultHotkeys) as HotkeyAction[]) {
+    const key = bindings[action];
+    if (!key) continue;
+    try {
+      if (globalShortcut.register(key, () => sendHotkey(getWindow, action))) {
+        activeBindings[action] = key;
+        continue;
+      }
+    } catch { /* Invalid saved accelerator. */ }
+    console.warn("Could not register shortcut for", action);
+  }
 };
 
 export const unregisterHotkeys = () => {
@@ -50,4 +60,6 @@ export const unregisterHotkeys = () => {
   }
   globalShortcut.unregisterAll();
   registered = false;
+  windowGetter = null;
+  activeBindings = {};
 };

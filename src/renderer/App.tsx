@@ -251,23 +251,13 @@ const App: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    const unsubscribe = window.dualcast.onUpdateStatus((status) => {
-      if (!active) {
-        return;
-      }
+    const receive = (status: UpdateStatusPayload) => {
+      if (!active) return;
       setUpdateStatus(status);
-      if (status.state === "available" || status.state === "downloading" || status.state === "downloaded") {
-        setShowUpdateStatus(true);
-      }
-    });
-    window.dualcast.getUpdateStatus().then((status) => {
-      if (active) {
-        setUpdateStatus(status);
-        if (status.state === "available" || status.state === "downloading" || status.state === "downloaded") {
-          setShowUpdateStatus(true);
-        }
-      }
-    }).catch(() => undefined);
+      if (["available", "downloading", "downloaded"].includes(status.state)) setShowUpdateStatus(true);
+    };
+    const unsubscribe = window.dualcast.onUpdateStatus(receive);
+    window.dualcast.getUpdateStatus().then(receive).catch(() => undefined);
     return () => {
       active = false;
       unsubscribe();
@@ -276,6 +266,7 @@ const App: React.FC = () => {
 
   const handleCheckForUpdates = () => {
     setShowUpdateStatus(true);
+    if (updateStatus && ["available", "downloading", "downloaded", "checking"].includes(updateStatus.state)) return;
     window.dualcast.checkForUpdates().then(setUpdateStatus).catch(() => undefined);
   };
 

@@ -1846,6 +1846,7 @@ body {
 }
 
 .app-header {
+  flex-shrink: 0;
   min-height: 48px;
   padding: 6px 10px;
   background: #191b21;
@@ -3951,6 +3952,9 @@ body.projection-mode, body.projection-mode * { cursor: none !important; }
   .dock-zone-top > .dock-group, .dock-zone-bottom > .dock-group { flex: 1 1 280px !important; width: auto !important; height: 320px; }
   .dock-zone-resizer, .dock-group-resizer.vertical { display: none; }
   .app-header { gap: 8px; }
+  /* The menu keeps manual checks accessible. Leave room for live controls. */
+  .header-update-button:is(.state-idle, .state-up-to-date) { display: none; }
+  .brand p { display: none; }
   .header-controls { min-width: 0; }
 }
 @media (max-width: 680px) {

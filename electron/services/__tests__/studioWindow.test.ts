@@ -1,14 +1,19 @@
 import { expect, it } from "vitest";
 import { studioWindowBounds } from "../studioWindow";
 
-it("centers the studio within 98% of the work area, including offset taskbars", () => {
-  expect(studioWindowBounds({ x: -1920, y: 40, width: 1920, height: 1040 })).toEqual({
-    x: -1901, y: 50, width: 1882, height: 1019, minWidth: 640, minHeight: 480
+it.each([
+  [0, 0, 1366, 728, 1362],
+  [-1920, 40, 1920, 1040, 1914],
+  [48, -1920, 1080, 1920, 1077],
+  [2560, 0, 3840, 2100, 3828]
+])("aligns to the work area at %i,%i with 99.7%% width and full height", (x, y, width, height, expected) => {
+  expect(studioWindowBounds({ x, y, width, height })).toEqual({
+    x, y, width: expected, height, minWidth: 640, minHeight: 480
   });
 });
 
 it("keeps the minimum size inside a small work area", () => {
   expect(studioWindowBounds({ x: 0, y: 0, width: 600, height: 400 })).toEqual({
-    x: 6, y: 4, width: 588, height: 392, minWidth: 588, minHeight: 392
+    x: 0, y: 0, width: 598, height: 400, minWidth: 598, minHeight: 400
   });
 });

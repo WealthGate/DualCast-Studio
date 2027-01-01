@@ -9,6 +9,15 @@ describe("custom hotkeys", () => {
     shortcuts.register.mockReset().mockReturnValue(true);
     shortcuts.unregisterAll.mockClear();
   });
+  it("keeps other saved shortcuts when one is occupied at startup", () => {
+    shortcuts.register.mockReturnValueOnce(false);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    registerHotkeys(() => null, { take: "F7", "toggle-record": "F6", "cut-black": "" });
+    expect(shortcuts.register.mock.calls.map(call => call[0])).toEqual(["F6", "F7"]);
+    expect(shortcuts.unregisterAll).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
   it("dispatches configured actions and allows disabled bindings", () => {
     const send = vi.fn();
     registerHotkeys(() => ({ isDestroyed: () => false, webContents: { send } }) as any);

@@ -3,6 +3,7 @@ import { connect, type Socket } from "node:net";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { safeSend } from "./safeSend";
 export function registerVelora(view: WebContents) {
   for(const bus of [1,2,3]) registerFeed(view,bus);
 }
@@ -20,7 +21,7 @@ function registerFeed(view: WebContents, bus: number) {
   const listen = async (id: number) => {
     const retry = () => {
       if (epoch === id && !view.isDestroyed()) {
-        view.send(channel, 0);
+        if (!safeSend(view, channel, 0)) return;
         timer = setTimeout(() => void listen(id), 1500);
       }
     };
@@ -60,8 +61,8 @@ function registerFeed(view: WebContents, bus: number) {
             !/^[a-f0-9]+$/.test(data)
           )
             return peer.destroy();
-          if (epoch === id && !view.isDestroyed())
-            view.send(channel, +rate, Buffer.from(data, "hex"));
+          if (epoch !== id || !safeSend(view, channel, +rate, Buffer.from(data, "hex")))
+            return peer.destroy();
         }
       });
     } catch {
@@ -76,6 +77,7 @@ function registerFeed(view: WebContents, bus: number) {
   };
   ipcMain.on("velora:toggle", toggle);
   view.on("did-start-loading", stop);
+  view.on("render-process-gone", stop);
   view.once("destroyed", () => {
     stop();
     ipcMain.off("velora:toggle", toggle);

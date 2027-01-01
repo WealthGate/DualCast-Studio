@@ -402,6 +402,9 @@ export type BrowserSourcePayload = {
 };
 
 export type HotkeyAction = "toggle-record" | "take" | "cut-black";
+export const defaultHotkeys: Record<HotkeyAction, string> = {
+  "toggle-record": "CommandOrControl+Shift+R", take: "CommandOrControl+Enter", "cut-black": "CommandOrControl+B"
+};
 
 export type StreamingStatus = "idle" | "connecting" | "live" | "reconnecting" | "error";
 

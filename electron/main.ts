@@ -13,7 +13,7 @@ import { registerIpcHandlers } from "./services/ipc";
 import { registerRemoteControlIpc } from "./services/remoteControlIpc";
 import { stopNetworkOutput } from "./services/networkOutputService";
 import log, { setupLogging } from "./services/logger";
-import { configureHotkeys, registerHotkeys, unregisterHotkeys } from "./services/hotkeyService";
+import { registerHotkeys, unregisterHotkeys } from "./services/hotkeyService";
 import { initializeUpdater, stopUpdater } from "./services/updateService";
 import { cleanupRecordingSessions, cleanupStaleRecordingFiles } from "./services/recordingService";
 import { forceStopStreaming } from "./services/streamingService";
@@ -140,8 +140,7 @@ if (!hasSingleInstanceLock) {
     screen.on("display-removed", notifyProjectionDisplaysChanged);
     screen.on("display-metrics-changed", notifyProjectionDisplaysChanged);
     try {
-      registerHotkeys(() => mainWindow);
-      configureHotkeys(getSettings().hotkeys);
+      registerHotkeys(() => mainWindow, getSettings().hotkeys);
     } catch (error) { console.warn(error); }
     initializeUpdater();
 

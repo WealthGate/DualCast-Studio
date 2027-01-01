@@ -2,7 +2,8 @@ import { defaultSanctuaryDisplay, normalizeSanctuaryDisplay } from "../../src/sh
 import { normalizeDisplayBackgrounds } from "../../src/shared/backgrounds";
 import { defaultLowerThirdDesign, normalizeLowerThirdDesign } from "../../src/shared/lowerThirdDesign";
 import { sanitizeScriptureText } from "../../src/shared/scriptureText";
-import { configureHotkeys, defaultHotkeys } from "./hotkeyService";
+import { configureHotkeys } from "./hotkeyService";
+import { defaultHotkeys } from "../../src/shared/types";
 import Store from "electron-store";
 import path from "path";
 import { randomInt } from "crypto";

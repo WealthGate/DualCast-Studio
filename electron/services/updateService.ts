@@ -41,6 +41,8 @@ export const checkForUpdates = async () => {
     publishStatus({ state: "idle", message: "Update checks run in the installed desktop app." });
     return status;
   }
+  // A timer or a second manual check must not replace an active or staged update.
+  if (status.state === "downloading" || status.state === "downloaded") return status;
   if (checkPromise) {
     return checkPromise;
   }

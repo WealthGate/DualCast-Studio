@@ -10,13 +10,19 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.88**.
+The current release is **v0.6.89**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
 - Linux: download the `.AppImage` or `.deb`.
 
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
+
+## OpenChurch Broadcast Studio 0.6.89
+
+- The studio opens at the top left of the usable desktop at full height and 99.7% width. Projectors and Multiview retain their own positions.
+- Compact windows keep manual update checks in Menu. Checking again preserves an active download or a ready installer.
+- Startup loads saved shortcuts directly. A busy key leaves the other shortcuts available. Restarted ASIO inputs ignore late packets from the previous session, and direct audio feeds disconnect if the renderer exits.
 
 ## OpenChurch Broadcast Studio 0.6.88
 

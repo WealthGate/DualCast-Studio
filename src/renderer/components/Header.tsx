@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useAppStore } from "../store/useAppStore";
-import { AudioMode, UpdateStatusPayload, WorkspaceViewMode } from "../../shared/types";
+import { defaultHotkeys, AudioMode, UpdateStatusPayload, WorkspaceViewMode } from "../../shared/types";
 import packageJson from "../../../package.json";
 import { getUpdateControlView, normalizeVersion } from "../utils/updateControl";
 import { formatElapsedTimer } from "../utils/time";
@@ -62,6 +62,7 @@ const Header: React.FC<HeaderProps> = ({
     };
   }, [openMenu]);
 
+  const bindings = settings.hotkeys ?? defaultHotkeys;
   const handleAudioChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
     updateSettings({ audioMode: event.target.value as AudioMode });
   };
@@ -94,13 +95,12 @@ const Header: React.FC<HeaderProps> = ({
                 {([['toggle-record', 'Record'], ['take', 'Transition / TAKE'], ['cut-black', 'Cut to Black']] as const).map(([action, label]) => (
                   <label className="field" key={action}>{label}
                     <input aria-label={`${label} hotkey`} placeholder="Press shortcut (Backspace clears)"
-                      value={(settings.hotkeys ?? { 'toggle-record': 'CommandOrControl+Shift+R', take: 'CommandOrControl+Enter', 'cut-black': 'CommandOrControl+B' })[action]}
+                      value={bindings[action]}
                       onKeyDown={event => {
                         event.preventDefault(); event.stopPropagation();
                         if (['Control', 'Shift', 'Alt', 'Meta'].includes(event.key) || event.repeat) return;
                         const key = event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toUpperCase() : event.key;
                         const binding = event.key === 'Backspace' || event.key === 'Delete' ? '' : [event.ctrlKey && 'Control', event.metaKey && 'Super', event.altKey && 'Alt', event.shiftKey && 'Shift', key].filter(Boolean).join('+');
-                        const bindings = settings.hotkeys ?? { 'toggle-record': 'CommandOrControl+Shift+R', take: 'CommandOrControl+Enter', 'cut-black': 'CommandOrControl+B' };
                         if (binding && Object.entries(bindings).some(([other, value]) => other !== action && value === binding)) { setHotkeyError("That shortcut is already assigned."); return; }
                         void updateSettings({ hotkeys: { ...bindings, [action]: binding } }).then(() => setHotkeyError(""), error => setHotkeyError(String(error)));
                       }} readOnly />
@@ -119,7 +119,7 @@ const Header: React.FC<HeaderProps> = ({
                     onCheckForUpdates();
                   }}
                 >
-                  Check for Updates
+                  {updateControl.action === "check" ? "Check for Updates" : "Show Update Status"}
                   <span>Installed v{installedVersion}</span>
                 </button>
                 <button className="menu-command" onClick={() => { setOpenMenu(null); onDownloadUserGuide(); }}>
