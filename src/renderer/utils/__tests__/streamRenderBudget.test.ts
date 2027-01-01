@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { streamRenderBudget } from "../streamRenderBudget";
 
 describe("stream render budget", () => {
+  it("reacts to a full projection encoder even if all Program timers ran", () => {
+    let drops = 700;
+    const budget = streamRenderBudget(() => drops);
+    budget.program(50, 0);
+    for (let i = 1; i <= 99; i++) budget.program(50, i * 20);
+    drops += 40;
+    expect(budget.program(50, 2000)).toBe(25);
+    expect(budget.preview(15)).toBe(4);
+  });
   it("protects Program during mild overload and recovers gradually", () => {
     const budget = streamRenderBudget();
     let time = 0;

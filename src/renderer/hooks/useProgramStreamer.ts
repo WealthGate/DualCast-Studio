@@ -34,6 +34,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
   const chunkQueueRef = useRef<Promise<void>>(Promise.resolve());
   const captureErrorRef = useRef<string | null>(null);
   const broadcastSettings = useRef(settings);
+  const captureStalls = useRef(0);
   const recovery = useRef({ active: false, pending: false, attempts: 0, lastAt: 0, timer: 0, notice: "" });
   const recoveryDestinations = useRef<StreamDestinationInput[]>([]);
   const startAgain = useRef<(destinations: StreamDestinationInput[]) => Promise<{ ok: boolean; message?: string }>>(async () => ({ ok: false }));
@@ -73,7 +74,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     }, delay);
   };
 
-  const requestRecovery = (reason: string) => {
+  const requestRecovery = (reason: string, stalled = false) => {
     if (useAppStore.getState().settings.streamAutoRecover === false) return false;
     if (stopRequestedRef.current && !recovery.current.active) return false;
     if (recovery.current.pending) return true;
@@ -81,7 +82,10 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     if (!canRetry()) return false;
     recovery.current.attempts += 1; recovery.current.lastAt = Date.now();
     recovery.current.active = recovery.current.pending = true;
-    recovery.current.notice = "Stream reconnected with the original video settings.";
+    if (stalled) captureStalls.current++;
+    recovery.current.notice = captureStalls.current >= 2
+      ? "Stream reconnected with backup video capture at up to 30 fps."
+      : "Stream reconnected with the original video settings.";
     captureErrorRef.current = null; setLastError(null); setStatus("reconnecting");
     setStatusMessage(`${reason} Reconnecting automatically…`);
     stopRequestedRef.current = true;
@@ -109,7 +113,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
       }
       if (now - lastMedia.current > 12000 || (video && now - video.lastAt > 12000)) {
         const reason = now - lastMedia.current > 12000 ? "No media received" : "No video frames received";
-        if (requestRecovery(`${reason} from capture for 12 seconds.`)) return;
+        if (requestRecovery(`${reason} from capture for 12 seconds.`, true)) return;
         const message = `${reason} from capture for 12 seconds. Check Program and restart streaming.`;
         captureErrorRef.current = message;
         setLastError(message);
@@ -142,7 +146,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
     const unsubscribe = window.dualcast.onStreamStatus((payload) => {
       if (stopRequestedRef.current && (payload.restartRequired || payload.status === "live")) return;
       if (payload.restartRequired) {
-        if (requestRecovery(payload.message || "The stream input fell behind.")) return;
+        if (requestRecovery(payload.message || "The stream input fell behind.", payload.captureStalled)) return;
         recovery.current.active = recovery.current.pending = false;
         captureErrorRef.current = "Streaming could not sustain delivery after five recovery attempts. Check upload capacity and reduce streaming quality before restarting.";
         setLastError(captureErrorRef.current); setStatusMessage(captureErrorRef.current); setStatus("error");
@@ -158,7 +162,11 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
         recovery.current.active = recovery.current.pending = false;
         window.clearTimeout(recovery.current.timer);
       }
-      if (payload.status === "live") { recovery.current.active = recovery.current.pending = false; streamBegan.current ??= payload.startedAt ?? Date.now(); }
+      if (payload.status === "live") {
+        if (captureStalls.current < 2) captureStalls.current = 0;
+        recovery.current.active = recovery.current.pending = false;
+        streamBegan.current ??= payload.startedAt ?? Date.now();
+      }
       setStatus(captureErrorRef.current && payload.status === "idle" ? "error" : recovering && ["idle", "connecting"].includes(payload.status) ? "reconnecting" : payload.status);
       setStatusMessage(captureErrorRef.current ?? payload.message ?? (payload.status === "live" ? recovery.current.notice || null : null));
       startedAtRef.current = streamBegan.current ?? payload.startedAt ?? null;
@@ -230,13 +238,22 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
       }
 
       startInFlightRef.current = true;
-      if (!recovery.current.active) { recovery.current.attempts = 0; broadcastSettings.current = settings; recovery.current.notice = ""; streamBegan.current = null; }
+      if (!recovery.current.active) {
+        captureStalls.current = 0;
+        recovery.current.attempts = 0;
+        broadcastSettings.current = useAppStore.getState().settings;
+        recovery.current.notice = "";
+        streamBegan.current = null;
+      }
       recoveryDestinations.current = enabledDestinations;
       stopRequestedRef.current = false;
       captureErrorRef.current = null;
       setLastError(null);
       const output = broadcastSettings.current;
-      const profile = broadcastProfile(output);
+      // Do not keep cloning a blocked generator after repeated empty starts.
+      // Preserve the user's profile across ordinary network reconnects.
+      const backup = captureStalls.current >= 2;
+      const profile = broadcastProfile(backup && output.streamFps > 30 ? { ...output, streamFps: 30 } : output);
       if (profile.resolution === "8k" && !(await supports8KEncoding(profile.fps))) {
         startInFlightRef.current = false;
         return { ok: false, message: "8K streaming requires a compatible hardware encoder. Choose a lower resolution." };
@@ -247,7 +264,7 @@ export const useProgramStreamer = (canvasRef: React.RefObject<HTMLCanvasElement>
 
       let capture: ReturnType<typeof createStreamingCapture>;
       try {
-        capture = createStreamingCapture(canvasRef.current, profile.preset, profile.fps, profile.resolution);
+        capture = createStreamingCapture(canvasRef.current, profile.preset, profile.fps, profile.resolution, backup);
       } catch (error) {
         startInFlightRef.current = false;
         return { ok: false, message: error instanceof Error ? error.message : "Streaming capture failed." };

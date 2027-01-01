@@ -68,6 +68,7 @@ let logStream: fs.WriteStream | null = null;
 let cachedHeader: Buffer | null = null;
 let vaapiDevice: string | null = null;
 let restartRequired = false;
+let captureStalled = false;
 let congested = false;
 
 const resolveVaapiDevice = () => {
@@ -333,6 +334,7 @@ const publishAggregateStatus = () => {
     congested,
     reducePreview: underMemoryPressure(),
     restartRequired,
+    captureStalled: restartRequired && captureStalled,
     status,
     message,
     startedAt: status === "live" ? startedAt : null,
@@ -352,7 +354,7 @@ const publishAggregateStatus = () => {
   statusPublisher?.(currentStatus);
 };
 
-const requestFreshInput = (failed: DestinationRuntime, reason: string, deliveryBlocked = false) => {
+const requestFreshInput = (failed: DestinationRuntime, reason: string, deliveryBlocked = false, stalled = false) => {
   if (stopRequested || restartRequired || lastStartPayload?.autoRecover !== true) return false;
   // FFmpeg's FIFO already retries socket failures in place. Once it gives up,
   // a replacement demuxer needs a new WebM stream. Never tear down a working
@@ -373,6 +375,7 @@ const requestFreshInput = (failed: DestinationRuntime, reason: string, deliveryB
     return true;
   }
   restartRequired = true;
+  captureStalled = stalled;
   congested = deliveryBlocked;
   runtimes.forEach(runtime => {
     const child = runtime.process; runtime.process = null;
@@ -433,7 +436,8 @@ const startDestination = (runtime: DestinationRuntime, isReconnect: boolean) => 
       runtime.startupTimer = setTimeout(startupDeadline, 2000);
       return;
     }
-    if (requestFreshInput(runtime, "Streaming startup did not sustain video.")) return;
+    if (requestFreshInput(runtime, "Streaming startup did not sustain video.", false,
+      runtime.status === "connecting" && lastStartupProgress === -Infinity)) return;
     runtime.lastError = "Streaming startup timed out before video delivery became sustained. Try Software x264 or another detected encoder, and check the stream connection.";
     runtime.status = "error";
     runtime.inputQueue?.stop(); controller.abort(); process.kill("SIGINT");

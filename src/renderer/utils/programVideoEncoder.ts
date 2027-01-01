@@ -1,6 +1,7 @@
 import type { NativeCaptureFrame, VideoResolution } from "../../shared/types";
 import { streamingCaptureSize } from "./streamingCapture";
 import { createFrameCadence } from "./frameCadence";
+import { noteOutputBacklog } from "./canvasFrames";
 
 // One hardware encoder serves every local display. Skip excess work before
 // allocating a frame; never build an encoder queue of old Program pictures.
@@ -16,9 +17,7 @@ export const createProgramVideoEncoder = async (source: HTMLCanvasElement, fps: 
     if ((await VideoEncoder.isConfigSupported(config)).supported) { selected = config; break; }
   }
   if (!selected) throw Error("The selected live-display resolution is not supported by this device's video encoder.");
-  const canvas = document.createElement("canvas");canvas.width=size.width;canvas.height=size.height;
-  const context = canvas.getContext("2d", {alpha:false});
-  if(!context) throw Error("Live display capture is unavailable.");
+  let context: CanvasRenderingContext2D | null = null;
   let active=true, lastKey=-Infinity, forceKey=true;
   const encoder = new VideoEncoder({ output: chunk => {
     if(!active)return;
@@ -32,16 +31,23 @@ export const createProgramVideoEncoder = async (source: HTMLCanvasElement, fps: 
   return {
     requestKeyFrame:()=>{forceKey=true;},
     draw:(now:number)=>{
-      if(!active || encoder.state!=="configured" || !due(now) || encoder.encodeQueueSize>=maxPending)return;
+      if(!active || encoder.state!=="configured" || !due(now))return;
+      if(encoder.encodeQueueSize>=maxPending){noteOutputBacklog(source);return;}
       const needsScaling = source.width !== size.width || source.height !== size.height;
-      if (needsScaling) context.drawImage(source, 0, 0, size.width, size.height);
+      if (needsScaling && !context) {
+        const canvas = document.createElement("canvas");
+        canvas.width=size.width;canvas.height=size.height;
+        context=canvas.getContext("2d", {alpha:false});
+        if (!context) { fail(Error("Live display capture is unavailable.")); return; }
+      }
+      if (needsScaling) context!.drawImage(source, 0, 0, size.width, size.height);
       // Projection windows have separate performance time origins. Use the shared
       // wall-clock origin so they can measure capture-to-presentation latency.
-      const frame=new VideoFrame(needsScaling ? canvas : source,{timestamp:Math.round((performance.timeOrigin + now)*1000)});
+      const frame=new VideoFrame(needsScaling ? context!.canvas : source,{timestamp:Math.round((performance.timeOrigin + now)*1000)});
       const keyFrame=forceKey || now-lastKey>=500;
       if(keyFrame){lastKey=now;forceKey=false;}
       try{encoder.encode(frame,{keyFrame});}finally{frame.close();}
     },
-    stop:()=>{active=false;if(encoder.state!=="closed")encoder.close();}
+    stop:()=>{active=false;if(encoder.state!=="closed")encoder.close();context=null;}
   };
 };

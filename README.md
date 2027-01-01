@@ -10,13 +10,19 @@ Press **Escape** while the studio or any display window is focused to close all 
 
 Download the current Windows, macOS, or Linux installer from the [latest GitHub release](https://github.com/WealthGate/DualCast-Studio/releases/latest).
 
-The current release is **v0.6.87**.
+The current release is **v0.6.88**.
 
 - Windows: download the `.exe` installer or portable `.zip`.
 - macOS: download the `.dmg` or `.zip`.
 - Linux: download the `.AppImage` or `.deb`.
 
 The current builds are not code-signed. Windows SmartScreen or macOS Gatekeeper may therefore ask users to confirm that they trust the download.
+
+## OpenChurch Broadcast Studio 0.6.88
+
+- Automatic recovery now protects Program when projecting and streaming together. It responds to overloaded video encoders as well as missed render deadlines. Simultaneous recording or network picture output keeps independent timing.
+- After two empty capture starts, automatic recovery switches to a separate canvas track at up to 30 fps for that broadcast. Ordinary network reconnects preserve your selected settings.
+- Live sources can redraw from their playback clock when decoded-frame counts stop changing. A disappearing video surface no longer leaves the next layer in the wrong position.
 
 ## OpenChurch Broadcast Studio 0.6.87
 

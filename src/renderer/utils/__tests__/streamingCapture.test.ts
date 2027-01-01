@@ -3,6 +3,30 @@ import { createStreamingCapture, streamingCaptureSize } from "../streamingCaptur
 import { publishCanvasFrame, requestedCanvasFrameRate } from "../canvasFrames";
 
 describe("streaming capture", () => {
+  it("can replace a stalled generator without stopping the display using it", () => {
+    const requestFrame = vi.fn(), stop = vi.fn();
+    const stream = { getVideoTracks: () => [{ requestFrame }], getTracks: () => [{ stop: vi.fn() }] };
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ({ drawImage: vi.fn() }), captureStream: () => stream }) });
+    vi.stubGlobal("MediaStreamTrackGenerator", class {
+      writable = { getWriter: () => ({ write: () => new Promise(() => {}), abort: async () => {} }) };
+      stop = stop;
+    });
+    vi.stubGlobal("MediaStream", class {
+      constructor(public tracks: MediaStreamTrack[]) {}
+      getTracks() { return this.tracks; } getVideoTracks() { return this.tracks; }
+    });
+    vi.stubGlobal("VideoFrame", class {});
+    const canvas = { width: 1920, height: 1080 } as HTMLCanvasElement;
+    const display = createStreamingCapture(canvas, "high", 30);
+    const backup = createStreamingCapture(canvas, "high", 30, undefined, true);
+    for (let i = 1; i <= 10; i++) publishCanvasFrame(canvas, i * 34);
+    expect(display.stats.busyDrops).toBeGreaterThan(0);
+    expect(requestFrame).toHaveBeenCalledTimes(10);
+    backup.stop();
+    expect(stop).not.toHaveBeenCalled();
+    display.stop();
+    expect(stop).toHaveBeenCalledOnce();
+  });
   it("preserves explicit 8K and 4K dimensions without upscaling a smaller source", () => {
     expect(streamingCaptureSize(7680, 4320, "low", "8k")).toEqual({ width: 7680, height: 4320 });
     expect(streamingCaptureSize(7680, 4320, "low", "4k")).toEqual({ width: 3840, height: 2160 });

@@ -434,6 +434,7 @@ export type StreamStatusPayload = {
   reducePreview?: boolean;
   congested?: boolean;
   restartRequired?: boolean;
+  captureStalled?: boolean;
   status: StreamingStatus;
   message?: string | null;
   startedAt?: number | null;

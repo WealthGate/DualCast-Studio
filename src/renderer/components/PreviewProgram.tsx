@@ -14,6 +14,7 @@ import { useSourceNotices } from "../store/sourceNotices";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { resizeCanvas, useCanvasRenderer } from "../hooks/useCanvasRenderer";
 import { streamRenderBudget } from "../utils/streamRenderBudget";
+import { outputBacklogCount } from "../utils/canvasFrames";
 import { drawSceneTransition } from "../utils/transitions";
 import { createFrameCadence } from "../utils/frameCadence";
 import { ScrollingTextRenderer } from "../utils/scrollingText";
@@ -955,9 +956,16 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       const sourceY = intrinsicHeight * (top / 100);
       const sourceWidth = intrinsicWidth * ((100 - left - right) / 100);
       const sourceHeight = intrinsicHeight * ((100 - top - bottom) / 100);
-      ctx.drawImage(drawable, sourceX, sourceY, sourceWidth, sourceHeight, -width / 2, -height / 2, width, height);
-    } else {
-      ctx.drawImage(drawable, -width / 2, -height / 2, width, height);
+      try {
+        ctx.drawImage(drawable, sourceX, sourceY, sourceWidth, sourceHeight, -width / 2, -height / 2, width, height);
+      } catch (error) {
+        // A native surface can close between readiness and paint. A lost
+        // source must not leave the transform applied to every later frame.
+        if (!(error instanceof DOMException && error.name === "InvalidStateError")) throw error;
+      } finally {
+        ctx.restore();
+      }
+      return;
     }
     ctx.restore();
   };
@@ -1309,7 +1317,7 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
       const video = media.videoEl;
       // File playback follows the media clock. Decoded-frame counters can advance
       // in batches independently of the frame the element is presenting.
-      return [video, video.readyState, source.type === "video" ? video.currentTime : video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.currentTime];
+      return [video, video.readyState, video.currentTime, video.getVideoPlaybackQuality?.().totalVideoFrames];
     }
     if (media?.imageEl) return [media.imageEl, media.imageEl.complete];
     return [browserFramesRef.current.get(id)];
@@ -1320,9 +1328,10 @@ const PreviewProgram: React.FC<PreviewProgramProps> = ({ programCanvasRef, viewM
   // source media directly at full Program cadence, never this preview bitmap.
   const previewFps = streaming ? Math.min(settings.frameRate, conserveMemory ? 5 : 15) : settings.frameRate;
   const recording = useAppStore(state => state.isRecording);
-  const adapt = streaming && settings.streamAutoRecover !== false && !recording &&
-    !isProjecting && !settings.networkOutput.enabled;
-  const budget = useMemo(() => adapt ? streamRenderBudget() : undefined, [adapt]);
+  // A projector and the stream share Program. Protect both when the two
+  // encoders compete, while respecting a separately timed recording/output.
+  const adapt = streaming && settings.streamAutoRecover !== false && !recording && !settings.networkOutput.enabled;
+  const budget = useMemo(() => adapt ? streamRenderBudget(() => outputBacklogCount(programCanvasRef.current)) : undefined, [adapt, programCanvasRef]);
   useCanvasRenderer(previewCanvasRef, previewBitmapSize.width, previewBitmapSize.height, previewFps, (ctx, now) => {
     const preview = sceneReadiness(previewPicture);
     if (!previewWarmupRef.current(previewScene, preview.ready, now, preview.hasPicture)) return false;

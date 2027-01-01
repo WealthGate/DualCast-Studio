@@ -8,7 +8,7 @@ const root = path.resolve(__dirname,".."), velora = path.join(root,"OpenChurchAu
 const ffmpeg = require("ffmpeg-static");
 const seconds = Number(process.argv[2] || 7200);
 const fps = Number(process.env.TEST_FPS || process.argv.find(v=>v.startsWith("--fps="))?.slice(6) || 30);
-if (![15,24,25,30].includes(fps)) throw Error("Unsupported test rate");
+if (![15,24,25,30,50,60].includes(fps)) throw Error("Unsupported test rate");
 if (!Number.isInteger(seconds) || seconds<30 || seconds>10800) throw Error("Use 30 to 10800 seconds.");
 const localScratch=process.argv.includes("--local-temp");
 const dir = process.env.BROADCAST_TEST_DIR || (localScratch
@@ -136,8 +136,8 @@ async function configureStudio(port,url,fps){
       if(Math.abs(data.getInt16(i,true))>6000){window.pulseEnd=now+100;break}
   };
   const settings={...store.getState().settings,audioMode:"microphone",microphoneDeviceId:"velora:b1",
-    microphoneGain:1,microphoneMuted:false,masterAudioGain:1,outputResolution:"720p",frameRate:fps,
-    streamPreset:"low",streamResolution:"720p",streamFps:fps,streamAutoRecover:true,streamPassthrough:true,streamEncoder:"x264"};
+    microphoneGain:1,microphoneMuted:false,masterAudioGain:1,outputResolution:fps>30?"1080p":"720p",frameRate:fps,
+    streamPreset:fps>30?"high":"low",streamResolution:fps>30?"1080p":"720p",streamFps:fps,streamAutoRecover:true,streamPassthrough:true,streamEncoder:"x264"};
   store.setState({settings,transitionType:"cut",isFrozen:false,isCutToBlack:false});
   const video={id:"movie",type:"video",name:"Moving test card",enabled:true,audioEnabled:false,
     rect:{x:0,y:0,width:100,height:100},data:{url,loop:true}};
@@ -145,7 +145,7 @@ async function configureStudio(port,url,fps){
   store.getState().setStudioState({sources:{movie:video},scenes:[scene],groups:[],programSceneId:scene.id,previewSceneId:scene.id});
   await new Promise(resolve=>setTimeout(resolve,5000));
   const canvas=document.querySelector(".program-pane canvas"),ctx=canvas.getContext("2d");
-  if(canvas.width!==1280||canvas.height!==720)throw Error("Incorrect Program raster");
+  if(canvas.width!==(fps>30?1920:1280)||canvas.height!==(fps>30?1080:720))throw Error("Incorrect Program raster");
   let count=0, then=0, worst=0, slow=0;
   if (!window.pcmCount) throw Error("No Velora B1 audio at Program input");
   onCanvasFrame(canvas,now=>{

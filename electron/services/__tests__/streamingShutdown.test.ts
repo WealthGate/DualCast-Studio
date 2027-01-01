@@ -149,6 +149,14 @@ describe("stream shutdown", () => {
     expect(publish.mock.lastCall?.[0].status).toBe(continues ? "live" : "error");
   });
 
+  it("signals capture fallback for a startup with no output progress", async () => {
+    const child = encoder(); mocks.spawn.mockReturnValue(child.process);
+    const publish = vi.fn(); setStreamStatusPublisher(publish);
+    await startStreaming({ ...payload, autoRecover: true });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(publish.mock.lastCall?.[0]).toMatchObject({ restartRequired: true, captureStalled: true });
+  });
+
   it("allows bounded cold startup and retains its failure after recorder cleanup", async () => {
     const child = encoder(); mocks.spawn.mockReturnValue(child.process);
     const publish = vi.fn(); setStreamStatusPublisher(publish);

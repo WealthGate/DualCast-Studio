@@ -1,6 +1,6 @@
 import type { StreamingPreset, VideoResolution } from "../../shared/types";
 import { resolutionSize } from "../../shared/recording";
-import { onCanvasFrame } from "./canvasFrames";
+import { noteOutputBacklog, onCanvasFrame } from "./canvasFrames";
 import { createFrameCadence } from "./frameCadence";
 
 export const streamingCaptureSize = (width: number, height: number, preset: StreamingPreset, resolution?: VideoResolution) => {
@@ -15,9 +15,9 @@ const captures = new WeakMap<HTMLCanvasElement, Map<string, Capture>>();
 
 // Share identical conversion work between local projection and streaming.
 // Each consumer owns cloned tracks, so stopping a stream cannot stop a display.
-export const createStreamingCapture = (source: HTMLCanvasElement, preset: StreamingPreset, fps: number, resolution?: VideoResolution) => {
+export const createStreamingCapture = (source: HTMLCanvasElement, preset: StreamingPreset, fps: number, resolution?: VideoResolution, useCanvasTrack = false) => {
   const size = streamingCaptureSize(source.width, source.height, preset, resolution);
-  const key = `${size.width}:${size.height}:${fps}`;
+  const key = `${size.width}:${size.height}:${fps}:${useCanvasTrack}`;
   const entries = captures.get(source) ?? new Map<string, Capture>();
   captures.set(source, entries);
   let capture = entries.get(key);
@@ -38,7 +38,7 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
       return surface;
     };
     const Generator = (globalThis as typeof globalThis & { MediaStreamTrackGenerator?: GeneratorConstructor }).MediaStreamTrackGenerator;
-    const generated = Generator ? new Generator({ kind: "video" }) : null;
+    const generated = Generator && !useCanvasTrack ? new Generator({ kind: "video" }) : null;
     const writer = generated?.writable.getWriter();
     const stream = generated ? new MediaStream([generated]) : scalingSurface().captureStream(0);
     const track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
@@ -52,7 +52,8 @@ export const createStreamingCapture = (source: HTMLCanvasElement, preset: Stream
       // compositor callback immediately afterwards can put two H.264 frames
       // into the same millisecond WebM timestamp at stream startup.
       if (!shouldDraw(now)) { stats.cadenceDrops++; return; }
-      if (stopped || writing >= maxPending) { stats.busyDrops++; return; }
+      if (stopped) return;
+      if (writing >= maxPending) { stats.busyDrops++; noteOutputBacklog(source); return; }
       stats.accepted++;
       const frameSource = writer && source.width === size.width && source.height === size.height ? source : scalingSurface();
       if (frameSource !== source) context!.drawImage(source, 0, 0, size.width, size.height);

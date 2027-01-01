@@ -44,7 +44,18 @@ module.exports = async function verifyStreamCaptureErrors(rootPath, autoRecover 
       notify({status:'reconnecting',restartRequired:true,message:'Third input stall'});await wait(100);
       controller.stopStream();await wait(3400);
       if(starts!==3)throw Error('Manual Stop did not cancel pending recovery');
-      return {automaticRecovery:true,freshRecorder:true,originalProfilePreserved:true,manualStopCancelsRetry:true};
+      store.setState({settings:{...store.getState().settings,streamFps:50}});
+      if(!(await controller.startStream(destinations)).ok)throw Error('50 fps test failed to start');
+      if(payloads.at(-1).fps!==50)throw Error('Manual start did not read the new frame rate');
+      for(const expected of [50,30]){
+        const before=starts;
+        notify({status:'reconnecting',restartRequired:true,captureStalled:true,message:'No startup output'});
+        for(let n=0;n<80 && starts===before;n++)await wait(75);
+        if(starts!==before+1 || payloads.at(-1).fps!==expected || payloads.at(-1).resolution!=='1080p')
+          throw Error('Empty startup fallback failed '+JSON.stringify(payloads.map(p=>p.fps)));
+      }
+      controller.stopStream();await wait(250);
+      return {automaticRecovery:true,freshRecorder:true,originalProfilePreserved:true,manualStopCancelsRetry:true,backupCapture:true};
     }
     recorder.onerror(new ErrorEvent('error',{error:new Error('test encoder failure')}));
     await wait(250);
